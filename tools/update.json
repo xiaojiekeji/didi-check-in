@@ -1,9 +1,9 @@
 {
-  "versionCode": 110,
-  "versionName": "2.1.40",
-  "size": 47213522,
-  "sha256": "ab58eaae28cfa6b8e85efc6ae32cf1bc6ae6b52421203b58f32710b3b0b7abb5",
+  "versionCode": 115,
+  "versionName": "2.1.45",
+  "size": 47104696,
+  "sha256": "62df8f7413680db9eb5c336a5b35d2f9a32bd4f724856fd9bb833cd17d541bf1",
   "sha256_typo": "",
-  "url": "https://aka.doubaocdn.com/s/gCvmqcEpRs",
-  "note": "1) 修掉「老是删指纹」：根因是解锁兜底那句 locksettings clear --old <PIN>。clear 删的是「锁屏凭据」，而指纹录入是绑在凭据上的，凭据一被删，系统会把已录指纹全部作废；旧版紧接着 locksettings set-pin 把 PIN 设回去，也只恢复了密码、指纹回不来。而这句基本每天都会跑到（自动打卡时手机在锁屏，注入的 PIN 一旦被安全锁屏吞掉就走这条路），所以表现为「用一阵子指纹就没了」。现在这句已整段删除，代码里再没有任何清凭据/改密码的调用。2) 兜底改成「临时关闭锁屏」：locksettings set-disabled true（等价系统设置里的「无锁屏」），锁屏凭据与指纹录入都原样保留；解开后立刻 set-disabled false 恢复，并在任务结束、服务销毁、以及下次开跑时各做一次「遗留状态自愈」（万一中途被杀，锁屏也不会一直停在不设防状态）。3) 真正减少走兜底：真机上「一次 su 把整串数字全发完」常被安全锁屏整串吞掉，现在改成上滑 → 轮询等数字键盘真的出现（最多 2 秒）→ 一位一位发、每位间隔 150ms → 回车，最多两轮，命中率对齐手工逐条执行的实测路径。4) 「关闭锁屏」兜底每轮任务只尝试一次，失败就交给后续 tick 继续走 PIN 注入，不会反复关锁屏。5) 日志新增「已录指纹模板 N 个」前后对照（解锁前后各打一行），下次真机复测可直接确认指纹没被动。6) 保留 2.1.39 全部修复（签到页判定收窄、not-yet-signed 不再误报、天数比对、弹窗关掉重拍）。"
+  "url": "https://aka.doubaocdn.com/s/EVwOt2Jr1Q",
+  "note": "1) 修掉「老是删指纹」。根因：解锁兜底那句 locksettings clear --old <PIN>。clear 删的是「锁屏凭据」，而指纹录入绑在凭据上，凭据一没系统就把已录指纹全部作废；旧版随后 locksettings set-pin 只把密码设回去，指纹回不来。自动打卡时手机是锁屏的，只要 PIN 注入被安全锁屏吞掉就走这条路，所以表现为「用一阵子指纹就没了」。这段代码已整段删除，App 里不再有任何清凭据/改密码的调用。2) 解锁改成真机实测有效的做法：唤醒 → wm dismiss-keyguard → 上滑 → 轮询等数字键盘真的画出来（最多 2 秒）→ 一位一位发 keyevent（间隔 150ms）→ 回车，最多两轮；实测锁屏状态下第 1 轮即解开（约 4 秒），不再需要任何破坏性兜底。3) 万一仍未解开：只记录「本轮已提交 N 次 PIN」并等手机自己解锁/下一轮重试，密码、指纹一律不碰；PIN 提交次数封顶 3 次，避免错密码连续提交把系统锁禁。4) 「临时关闭锁屏」（locksettings set-disabled）作为可选兜底保留，但必须用 locksettings get-disabled 复核，因为本机（NX769J / HyperOS 14）实测 set-disabled 会报成功但 get-disabled 仍为 false、锁屏照旧；复核不过就当不支持，不反复尝试。5) 日志新增「开跑时/解锁后指纹服务」摘要（root 读 dumpsys fingerprint），前后对照即可确认指纹没被动。6) 保留 2.1.39 全部修复（签到页判定收窄、未点签到不再误报、天数比对、弹窗关掉重拍）。真机验证（FY240881025C / NX769J / Android 14，无线 adb 192.168.5.7:39785）：连续三次锁屏触发，日志均显示「root 注入第 1 轮：密码键盘已出现 → 解锁成功」，全程无 locksettings clear；每次跑完 locksettings verify --old <PIN> 仍为 Lock credential verified successfully，get-disabled 保持 false（锁屏状态未被改动）。"
 }
