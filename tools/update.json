@@ -1,8 +1,8 @@
 {
-  "versionCode": 131,
-  "versionName": "2.1.61",
-  "size": 47121388,
-  "sha256": "e683b626d03294ac4e47a673437e2108046bc9d3ba66af9861e28a5e235a36d9",
-  "url": "https://aka.doubaocdn.com/s/VsYyq04iKS",
-  "note": "会员中心页滑动的真正残留源头已找到并删除：①shootAfterAlign（签到完截图对齐）原来在定位不到卡片时会 swipeDownPx x2「滚回页面顶部」或 swipeUpPx 0.24H「上滑再重拍」，这是 2.1.60 之后唯一还会动这一页手势的代码，现改为纯重拍不位移；②swipeDownPx / swipeUpPx / swipeUpBigSign 三个滑动函数直接从代码物理删除；③doMember 增加“已在签到页就直接进 ST_SIGN”的判断，不再把会员中心页当成“我的”页下滑找入口；④全 App 唯一的通用上滑 swipeUp() 加硬闸，只要上一帧是签到卡（签到领券/签到记录/连续签到/第N天）或当前阶段是签到/校验，直接拒绝滑动。"
+  "versionCode": 132,
+  "versionName": "2.1.62",
+  "size": 47121384,
+  "sha256": "662331109843710f1f4ac083ce215e7adaab60772726f085bdf402cbe71fbbd9",
+  "url": "https://aka.doubaocdn.com/s/FcIYWFUBsu",
+  "note": "修「停在签到记录页、没有签到截图」：新增 looksLikeSignRecordPage（有签到记录标题、没有签到领券、没有第N天格子）。截图收尾时若停在记录页，先 pressBack 回会员中心再按原卡片区域逻辑重拍裁剪；doVerify 一开头也加了同样判断，点完签到跑到记录页立刻退回签到页重走校验。"
 }
