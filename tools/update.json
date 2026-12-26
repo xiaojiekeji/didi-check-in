@@ -1,9 +1,8 @@
 {
-  "versionCode": 130,
-  "versionName": "2.1.60",
+  "versionCode": 131,
+  "versionName": "2.1.61",
   "size": 47121388,
-  "sha256": "41282ac0d895056a3324349e5d33be85d8fc58a647b784670e51c496d441b66b",
-  "sha256_typo": "",
-  "url": "https://aka.doubaocdn.com/s/EcbqB24UHP",
-  "note": "会员中心页彻底禁止滑动：doSign 里所有 swipeDownSign / swipeUpSmallSign 分支（含「卡片不在视野小幅上滑」、「算不出按钮位置再上滑」、「点在续费浮层里再顶出来」、「盲点兜底」）全部删除，两个滑动函数本身也从代码里物理删掉。现在这一页只做三件事：原地等最多 3 轮 H5 渲染；用图像识别（每格暖色底占比）定位「还没签」的那一格直接点；实在认不出就直接失败留截图，绝不猜坐标、绝不再滑。只对真实签到页放行格子点击（“签到领券/已签到/第N天/连续签到/签到记录”任一命中），避免在别的页按格子比例乱点。上一版的悬浮条留到全流程结束、暂停/继续、提速参数均保留。"
+  "sha256": "e683b626d03294ac4e47a673437e2108046bc9d3ba66af9861e28a5e235a36d9",
+  "url": "https://aka.doubaocdn.com/s/VsYyq04iKS",
+  "note": "会员中心页滑动的真正残留源头已找到并删除：①shootAfterAlign（签到完截图对齐）原来在定位不到卡片时会 swipeDownPx x2「滚回页面顶部」或 swipeUpPx 0.24H「上滑再重拍」，这是 2.1.60 之后唯一还会动这一页手势的代码，现改为纯重拍不位移；②swipeDownPx / swipeUpPx / swipeUpBigSign 三个滑动函数直接从代码物理删除；③doMember 增加“已在签到页就直接进 ST_SIGN”的判断，不再把会员中心页当成“我的”页下滑找入口；④全 App 唯一的通用上滑 swipeUp() 加硬闸，只要上一帧是签到卡（签到领券/签到记录/连续签到/第N天）或当前阶段是签到/校验，直接拒绝滑动。"
 }
