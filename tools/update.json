@@ -1,8 +1,8 @@
 {
-  "versionCode": 132,
-  "versionName": "2.1.62",
+  "versionCode": 133,
+  "versionName": "2.1.63",
   "size": 47121384,
-  "sha256": "662331109843710f1f4ac083ce215e7adaab60772726f085bdf402cbe71fbbd9",
-  "url": "https://aka.doubaocdn.com/s/FcIYWFUBsu",
-  "note": "修「停在签到记录页、没有签到截图」：新增 looksLikeSignRecordPage（有签到记录标题、没有签到领券、没有第N天格子）。截图收尾时若停在记录页，先 pressBack 回会员中心再按原卡片区域逻辑重拍裁剪；doVerify 一开头也加了同样判断，点完签到跑到记录页立刻退回签到页重走校验。"
+  "sha256": "2c15a92ce656ff38f3f9a7eecec3ee11bb227213eb2c81c4bc6b3fcb943f885a",
+  "url": "https://aka.doubaocdn.com/s/lDekejCbUy",
+  "note": "会员中心提速 + 保证一定有签到卡截图：①进签到页 250ms 就开始图像识别，最多只等 2 轮（每轮 350ms）；②格子行不再写死 0.450~0.472H，改为在 0.30~0.62H 扫描自适应找行；③截图时 OCR 认不出卡片就用图像行反推卡片上下边界裁剪（0.175H 上 0.095H 下），不再依赖“签到领券”四个字；④裁不到卡就默认返回一次会员中心再重拍（最多 2 次，且不计入重拍次数），并把屏上前 8 个词写进日志方便定位。"
 }
