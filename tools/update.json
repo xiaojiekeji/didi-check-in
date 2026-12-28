@@ -1,8 +1,8 @@
 {
-  "versionCode": 166,
-  "versionName": "2.1.96",
-  "url": "https://aka.doubaocdn.com/s/JV08HXp4OQ",
-  "size": 47158816,
-  "sha256": "500147377b10c9cce3fd7104e0bee1cc92830076c4791180030c0770a40db927",
-  "notes": "2.1.96：付费墙新增可点「购买并激活 / 续费会员」按钮（付款指引含机器码、收款码、拿码步骤）；主页状态卡固定显示「试用中 / 月卡会员 ›」并整卡可点开付费墙；修掉状态卡监听未绑定（点什么都没反应）的老 bug；权限缺口移到副标题，点它去设置页。\n"
+  "versionCode": 170,
+  "versionName": "2.1.100",
+  "url": "https://aka.doubaocdn.com/s/USseEZKOFn",
+  "size": 47163176,
+  "sha256": "ce49e2c70efceb44a2e21c881e9cc434aaf61a5267b2cdc4767648042def2799",
+  "notes": "1) 无障碍保活：进程被杀、十几天没打开 App 也会自动把无障碍拉回开启（4 小时兜底闹钟 + 15 分钟心跳双保险）；2) 全程不再执行 su：首页无障碍格只跳系统设置，任何情况都不弹 root 授权框；3) 设置页新增「静默使用 root」开关（默认关），需要 root 请先在 root 管理器授权再打开；4) 无 root 手机可用 adb 一次性授权 WRITE_SECURE_SETTINGS 实现自愈（设置页有可复制的命令）。"
 }
