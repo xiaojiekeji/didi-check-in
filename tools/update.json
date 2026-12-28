@@ -1,8 +1,8 @@
 {
-  "versionCode": 135,
-  "versionName": "2.1.65",
-  "size": 47269082,
-  "sha256": "dbc8419b1fb4ad9b83b6db626bfbf85f3049f0d3c338411be987bef84d58d771",
-  "url": "https://aka.doubaocdn.com/s/bg0BEa0Bmk",
-  "note": "新增设备绑定 + 7 天试用 + 离线激活（2.1.65）：机器码= SHA-256(ANDROID_ID+机型品牌主板+盐) 前 16 位分 4 组；识别号= 8 位；激活码= HMAC-SHA256(密钥, 机器码|识别号|ACT1) 20 位分 5 组，纯本地校验无需服务器。试用起点同时写 Android/media/com.doubao.autocheckin/.didi_license（卸载不删）+ /data/local/tmp/.didi_license（root）+ 私有 license.dat，均带 HMAC 签名，取最早起点，全被改则直接判过期；时钟回拨保护。到期未激活时主界面只留激活页（机器码/识别号/复制/激活码输入），无障碍服务、定时、广播、手动触发一律拒绝执行。"
+  "versionCode": 136,
+  "versionName": "2.1.66",
+  "size": 47138184,
+  "sha256": "c5318aa244c09d559bb70215af817aa64e0248b39705a18838ca0e1611e0d198",
+  "url": "https://aka.doubaocdn.com/s/RK4qd7QdaE",
+  "note": "2.1.66：付费套餐激活。激活码改为带套餐 + 签发日的 24 位码（M-20261228-XXXX-XXXX-XXXX-XXXX=30 天，Y-...=365 天），本地 HMAC 校验，买多次自动往后顺延；激活页改为两块套餐卡（1 元/30 天、10 元/365 天）+ 支付宝收款码（优先读 /sdcard/Pictures/didi/alipay_qr.png，换码不用重打包）+ 自动识别的机器码/识别号（只读，不需用户填写）+ 激活/续费输入框；试用记录写到四处（Android/media、Pictures/didi、/data/local/tmp、私有）防卸载重装重置。"
 }
