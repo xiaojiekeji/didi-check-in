@@ -1,8 +1,8 @@
 {
-  "versionCode": 157,
-  "versionName": "2.1.87",
-  "url": "https://aka.doubaocdn.com/s/xMumMfu2kp",
-  "size": 47150444,
-  "sha256": "4df8eb6e5fc464e49c18d8988abe9e1cc54a362ea246217ca642bb36e8d6c0cf",
-  "notes": "2.1.87：系统目录授权记录改为 0644，读取不再依赖 root（卸载重装也能识别试用/激活），写入仍只有 root 能做；补 su 从 PATH 探测的兜底。"
+  "versionCode": 166,
+  "versionName": "2.1.96",
+  "url": "https://aka.doubaocdn.com/s/JV08HXp4OQ",
+  "size": 47158816,
+  "sha256": "500147377b10c9cce3fd7104e0bee1cc92830076c4791180030c0770a40db927",
+  "notes": "2.1.96：付费墙新增可点「购买并激活 / 续费会员」按钮（付款指引含机器码、收款码、拿码步骤）；主页状态卡固定显示「试用中 / 月卡会员 ›」并整卡可点开付费墙；修掉状态卡监听未绑定（点什么都没反应）的老 bug；权限缺口移到副标题，点它去设置页。\n"
 }
