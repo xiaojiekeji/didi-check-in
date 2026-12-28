@@ -1,8 +1,8 @@
 {
-  "versionCode": 154,
-  "versionName": "2.1.84",
-  "url": "https://aka.doubaocdn.com/s/nVQJjo0niF",
+  "versionCode": 155,
+  "versionName": "2.1.85",
+  "url": "https://aka.doubaocdn.com/s/j1X9wMU1fD",
   "size": 47150440,
-  "sha256": "c02db246c67c18189d8cefa02551504690eec5cc101549af27aa164b121611ea",
-  "notes": "2.1.84：修复激活码长度校验（旧版误判 24 位，任何激活码都提示长度不对）；激活码兼容全角符号与全角字母数字。"
+  "sha256": "64cf0729a494298e0e93c4e0f26ad24126f7ab3627b614feb0a9398aab9e5a35",
+  "notes": "2.1.85：修正激活码长度校验（25 位）——上一版仍有一处 24 位校验，导致正确激活码也被拦；激活码兼容全角字符。"
 }
