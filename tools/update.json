@@ -1,8 +1,8 @@
 {
-  "versionCode": 156,
-  "versionName": "2.1.86",
-  "url": "https://aka.doubaocdn.com/s/xMwx2sV1mw",
-  "size": 47150440,
-  "sha256": "c313faed0ff3e5be6c5ee9081913d14be1bf83d22742754fd83cd727e0fa34ec",
-  "notes": "2.1.86：卸载重装后自动重读系统目录授权记录（主动探 root + 多次重读，读到就解锁）；付费墙新增「已购买过？重新读取授权」按钮；激活码校验修正为 25 位并兼容全角字符。"
+  "versionCode": 157,
+  "versionName": "2.1.87",
+  "url": "https://aka.doubaocdn.com/s/xMumMfu2kp",
+  "size": 47150444,
+  "sha256": "4df8eb6e5fc464e49c18d8988abe9e1cc54a362ea246217ca642bb36e8d6c0cf",
+  "notes": "2.1.87：系统目录授权记录改为 0644，读取不再依赖 root（卸载重装也能识别试用/激活），写入仍只有 root 能做；补 su 从 PATH 探测的兜底。"
 }
