@@ -1,8 +1,8 @@
 {
-  "versionCode": 134,
-  "versionName": "2.1.64",
-  "size": 47125892,
-  "sha256": "1a6f8c6ad54fc608388264cb28625a8357a477c4a24d7dfcd81aa488af0dbbc6",
-  "url": "https://aka.doubaocdn.com/s/2ROD2hcAr6",
-  "note": "修「关完浮层被带进 H5 活动页」：①从 kw_popup 里删掉 CTA 词“立即领取”（它是按钮不是弹窗特征，列表页自带 banner 因此被当成弹窗点了）；②新增充电站列表页判定（有 /度 单价 + km/m 距离），在列表页上只有整屏真被压暗才允许当弹窗处理；③关闭浮层后加 700ms 静默期，静默期内不再做浮层/弹窗判定；④新增 H5 活动页识别（活动规则/活动时间/活动说明/抽奖次数/我的奖励…且无常用附近、无签到领券），误进就自动 pressBack 回上页，连续 3 次仍活动页则重新拉起滴滴重走主线；5 ①新增的楷位自适应识别与图像行兑底截图保持不变。"
+  "versionCode": 135,
+  "versionName": "2.1.65",
+  "size": 47269082,
+  "sha256": "dbc8419b1fb4ad9b83b6db626bfbf85f3049f0d3c338411be987bef84d58d771",
+  "url": "https://aka.doubaocdn.com/s/bg0BEa0Bmk",
+  "note": "新增设备绑定 + 7 天试用 + 离线激活（2.1.65）：机器码= SHA-256(ANDROID_ID+机型品牌主板+盐) 前 16 位分 4 组；识别号= 8 位；激活码= HMAC-SHA256(密钥, 机器码|识别号|ACT1) 20 位分 5 组，纯本地校验无需服务器。试用起点同时写 Android/media/com.doubao.autocheckin/.didi_license（卸载不删）+ /data/local/tmp/.didi_license（root）+ 私有 license.dat，均带 HMAC 签名，取最早起点，全被改则直接判过期；时钟回拨保护。到期未激活时主界面只留激活页（机器码/识别号/复制/激活码输入），无障碍服务、定时、广播、手动触发一律拒绝执行。"
 }
