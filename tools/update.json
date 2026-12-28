@@ -1,8 +1,8 @@
 {
-  "versionCode": 153,
-  "versionName": "2.1.83",
-  "url": "https://aka.doubaocdn.com/s/OFbX9Dysuy",
-  "size": 47150444,
-  "sha256": "390608c91a02aa9623aa512c06b6f650ac81dab192e0da219482081ba0660afe",
-  "notes": "2.1.83：激活码输入兼容全角/形近连字符与全角字母数字（微信里复制不会白填）；付费墙锁定态不加载打卡代码。"
+  "versionCode": 154,
+  "versionName": "2.1.84",
+  "url": "https://aka.doubaocdn.com/s/nVQJjo0niF",
+  "size": 47150440,
+  "sha256": "c02db246c67c18189d8cefa02551504690eec5cc101549af27aa164b121611ea",
+  "notes": "2.1.84：修复激活码长度校验（旧版误判 24 位，任何激活码都提示长度不对）；激活码兼容全角符号与全角字母数字。"
 }
