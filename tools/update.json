@@ -1,8 +1,8 @@
 {
-  "versionCode": 170,
-  "versionName": "2.1.100",
-  "url": "https://aka.doubaocdn.com/s/USseEZKOFn",
-  "size": 47163176,
-  "sha256": "ce49e2c70efceb44a2e21c881e9cc434aaf61a5267b2cdc4767648042def2799",
-  "notes": "1) 无障碍保活：进程被杀、十几天没打开 App 也会自动把无障碍拉回开启（4 小时兜底闹钟 + 15 分钟心跳双保险）；2) 全程不再执行 su：首页无障碍格只跳系统设置，任何情况都不弹 root 授权框；3) 设置页新增「静默使用 root」开关（默认关），需要 root 请先在 root 管理器授权再打开；4) 无 root 手机可用 adb 一次性授权 WRITE_SECURE_SETTINGS 实现自愈（设置页有可复制的命令）。"
+  "versionCode": 287,
+  "versionName": "2.1.218",
+  "url": "https://aka.doubaocdn.com/s/ThW5G6HMYj",
+  "size": 31536510,
+  "sha256": "2abc69442ad9e50841184efd8b4ac251a3601dce05e14660154e7a21836d8567",
+  "notes": "1) 内嵌 PaddleOCR PP-OCRv4 mobile 图像+文字识别引擎，全流程按识别到的文字位置点击；2) 首次安装首跑一轮把「加油/充电→充电就是快→我的→会员中心」等入口坐标存入 data 私有目录（无 root 不可改），后续签到只读坐标不重复识别；3) 易弹窗页面保留图像识别，认出关闭图标才点；4) 文字跳转流程严格锁定 2.1.124 基线，未改跳转逻辑与坐标口径；5) 总流程耗时压到 10~13 秒（769J 实测中位 12.1 秒）；6) 本轮新增：打卡记录列表每条显示该轮总用时（· 用时 X.X 秒）。"
 }
