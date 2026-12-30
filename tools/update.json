@@ -1,12 +1,12 @@
 {
-  "versionCode": 347,
-  "versionName": "2.1.278",
-  "url": "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/d718e37a4ef1428b9e195d8fa8b1000f.apk?lk3s=8e244e95&rcl=021798627398263fdbddc02001900251f5856967b00006160b9c6&rrcfp=cb23d0ed&x-expires=1799232758&x-signature=qduXqi%2BtsIOsEv8DWTY2c%2FUE07Y%3D",
-  "size": 31565186,
-  "sha256": "b0968fe539c0283c6142da693387d26711e5ef271225d3490fcb51261b813034",
-  "mirror": "https://aka.doubaocdn.com/s/94RWDNSkEk",
+  "versionCode": 357,
+  "versionName": "2.1.288",
+  "url": "https://aka.doubaocdn.com/s/njUYXzMass",
+  "size": 31565206,
+  "sha256": "347e47cfbe7fadb82e5b463d18e610db56609b93d13dcc355dba4df81fe50c6e",
+  "mirror": "https://aka.doubaocdn.com/s/njUYXzMass",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/94RWDNSkEk"
+    "https://aka.doubaocdn.com/s/njUYXzMass"
   ],
-  "notes": "1) 安装包直链改为无跳转直连（HTTP 200 直接返回 apk，修「一直显示下载中」）；2) 首页「加油/充电」每帧文字识别坐标后点击，不再点存档坐标；3) 点被吞掉 900ms 后按本帧识别坐标原地补点，不杀进程；4) 流程仍照 2.1.124 基线。"
+  "notes": "1) 流程回到 2.1.256 口径：撤掉分页 ROI（首页下半屏、能源页右半屏、常用页底部右下）与会员中心存档坐标直点，每一步仍整屏识别取本帧坐标后点击；2) 「找会员中心」阶段不再被判回「找我的」反复点底部「我的」；「我的」页等渲染上限 900ms→2600ms（仍不下滑、不点存档坐标）；3) 弹窗关闭键：本机库同签名→本帧关闭文字→无障碍节点→全屏小图找 ×，点后 600ms 复验弹窗确实消失才把「签名→文字/小图参数+坐标」写入 popup_buttons.txt，没关不写；4) 截图仍只留最近 5 天。"
 }
