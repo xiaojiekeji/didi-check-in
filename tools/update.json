@@ -1,8 +1,12 @@
 {
   "versionCode": 347,
   "versionName": "2.1.278",
-  "url": "https://aka.doubaocdn.com/s/94RWDNSkEk",
+  "url": "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/d718e37a4ef1428b9e195d8fa8b1000f.apk?lk3s=8e244e95&rcl=021798627398263fdbddc02001900251f5856967b00006160b9c6&rrcfp=cb23d0ed&x-expires=1799232758&x-signature=qduXqi%2BtsIOsEv8DWTY2c%2FUE07Y%3D",
   "size": 31565186,
   "sha256": "b0968fe539c0283c6142da693387d26711e5ef271225d3490fcb51261b813034",
-  "notes": "1) 首页「加油/充电」改为每帧文字识别取坐标后点击，不再点存档坐标、不再等首页就绪判断；2) 点被吞掉时 900ms 后按本帧识别坐标原地补点（最多 2 次），不再杀进程重跑；3) 弹窗仍只在开局与各阶段做 OCR 图像盘点；4) 流程、文字链、坐标口径仍照 2.1.124 基线，809 实测四轮 6.8~9.4 秒全部签到成功。"
+  "mirror": "https://aka.doubaocdn.com/s/94RWDNSkEk",
+  "mirrors": [
+    "https://aka.doubaocdn.com/s/94RWDNSkEk"
+  ],
+  "notes": "1) 安装包直链改为无跳转直连（HTTP 200 直接返回 apk，修「一直显示下载中」）；2) 首页「加油/充电」每帧文字识别坐标后点击，不再点存档坐标；3) 点被吞掉 900ms 后按本帧识别坐标原地补点，不杀进程；4) 流程仍照 2.1.124 基线。"
 }
