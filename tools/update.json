@@ -1,13 +1,13 @@
 {
-  "versionCode": 443,
-  "versionName": "2.1.374",
-  "url": "https://aka.doubaocdn.com/s/FRoxas7dUd",
+  "versionCode": 445,
+  "versionName": "2.1.376",
+  "url": "https://aka.doubaocdn.com/s/SlHubaVyIu",
   "size": 31596796,
-  "sha256": "ceee8f6c76a45712da49ff0e904d33db4bc5020b66b7ec7d560952cca856bdbe",
-  "mirror": "https://aka.doubaocdn.com/s/FRoxas7dUd",
+  "sha256": "317f2cd12835c32a55b92ac6e4466d6f95c2be1c58badd6373d2aa5162f356f1",
+  "mirror": "https://aka.doubaocdn.com/s/SlHubaVyIu",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/FRoxas7dUd"
+    "https://aka.doubaocdn.com/s/SlHubaVyIu"
   ],
-  "notes": "2.1.374（vc443）：①签到天数改为「控件树里 5 个已签到节点即第 5 天」，节点读不到才退 OCR 并按位置去重，修掉 2.1.373 把同一格读两遍算成第 10 天的问题；②跨轮状态复位（flowSignTapped/flowSignShotOk/flowBackDone/flowCouponTapped/shotPending/signDay/liveNodeX/Y/backDeniedCount）在 resetRoundProgress 里全部清零，修掉第二轮跳过签到/截图/返回的问题；③加油/充电 节点定格校验（连续两帧同中心 ±6px 才点）。真机 NX809J 1216x2688 两轮实测：首轮 13.753 秒（含锁屏自动解锁 5.0 秒）、结束滴滴进程重跑 7.633 秒；两轮均签到第 5 天、签到整屏+签到领券局部图存档、唯一一次返回生效、优惠券有效期 2027-01-16 读出，无超时重跑。",
-  "historyNotes": "2.1.363（vc432）提升同帧合并、弹窗伪特征收紧、能源选择页首学「充电」两字"
+  "notes": "2.1.376（vc445）：修复「签到记录里的局部签到图消失」。根因三处名字不一致：签到裁剪图存成「HHmmss-signcard.png」，而记录页找的是「xxx-sign.png → xxx-sign-card.png」，缩略图落到整屏图又被高宽比闸门挡掉，于是整条记录没有图；清理逻辑认不出归属，30 分钟后当孤儿图删掉。改动：①裁剪图改为与整屏图同名同基、后缀 -card.png（20270101-xxxxxx-sign-card.png）；②Records 删除/孤儿清理同时认新旧两种名字，老图不再被当孤儿；③记录页缩略图增加老名字回退，升级前的记录照样能显示；④新增「记录局部图补齐」：App 启动时对缺图的存量记录按 0.3977H~0.5394H 重新裁一张 -card.png 回写（NX809J 实测 y1069~1449）。真机验证：07:45 一轮新截图落盘即生成 20270101-074546-sign-card.png；07:47 启动时自动补齐 4 张历史记录局部图；记录页实拍已正常显示「签到领券 5 格已签到 + ¥3 券」缩略图。另外 2.1.375 已含 2.1.374 的签到天数（5 个已签到=第 5 天）与跨轮状态复位。",
+  "historyNotes": "2.1.374（vc443）签到天数按 5 个已签到节点计 + 跨轮状态复位"
 }
