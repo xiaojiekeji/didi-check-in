@@ -1,12 +1,12 @@
 {
-  "versionCode": 357,
-  "versionName": "2.1.288",
-  "url": "https://aka.doubaocdn.com/s/njUYXzMass",
-  "size": 31565206,
-  "sha256": "347e47cfbe7fadb82e5b463d18e610db56609b93d13dcc355dba4df81fe50c6e",
-  "mirror": "https://aka.doubaocdn.com/s/njUYXzMass",
+  "versionCode": 376,
+  "versionName": "2.1.307",
+  "url": "https://aka.doubaocdn.com/s/cCgpzvWXIg",
+  "size": 31826488,
+  "sha256": "3d24535d0451866b6c4b7eaf6f12911315b1e590d9e74df183067f0af5b176e6",
+  "mirror": "https://aka.doubaocdn.com/s/cCgpzvWXIg",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/njUYXzMass"
+    "https://aka.doubaocdn.com/s/cCgpzvWXIg"
   ],
-  "notes": "1) 流程回到 2.1.256 口径：撤掉分页 ROI（首页下半屏、能源页右半屏、常用页底部右下）与会员中心存档坐标直点，每一步仍整屏识别取本帧坐标后点击；2) 「找会员中心」阶段不再被判回「找我的」反复点底部「我的」；「我的」页等渲染上限 900ms→2600ms（仍不下滑、不点存档坐标）；3) 弹窗关闭键：本机库同签名→本帧关闭文字→无障碍节点→全屏小图找 ×，点后 600ms 复验弹窗确实消失才把「签名→文字/小图参数+坐标」写入 popup_buttons.txt，没关不写；4) 截图仍只留最近 5 天。"
+  "notes": "1) 不再关闭手机锁屏：删掉 locksettings set-disabled true 这段代码，root 执行层加硬拦截，锁屏只做点亮/上滑，不写任何锁屏设置；2) 分辨率一律读手机真实分辨率（getRealSize），App 内无内置分辨率与像素坐标，全部判定/容差按真实分辨率换算，新增 device_profile.txt 记录真实分辨率，坐标与弹窗特征按真实分辨率分键存档；3) 新增日志上传：每轮结束自动打包（日志+坐标+弹窗库+分辨率档案+记录）并发邮件或 HTTP，3 小时节流，本机留档 files/exports，日志页新增「上传日志」「自动上传」按钮；4) 后台低频率检查版本，发现新版发通知，老版本也能自己发现升级。"
 }
