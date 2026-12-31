@@ -1,12 +1,12 @@
 {
-  "versionCode": 381,
-  "versionName": "2.1.312",
-  "url": "https://aka.doubaocdn.com/s/8J9r2VfMPt",
+  "versionCode": 382,
+  "versionName": "2.1.313",
+  "url": "https://aka.doubaocdn.com/s/rNvVrd9V6o",
   "size": 31581758,
-  "sha256": "555523805a1e84dc939f739cd7bfe6d27dd1810ff331b151ecaaceadd08ef5b0",
-  "mirror": "https://aka.doubaocdn.com/s/8J9r2VfMPt",
+  "sha256": "c75b2317383d5fa75e93aedb10f71be715f1c615366bda2347e4d654d59b8a56",
+  "mirror": "https://aka.doubaocdn.com/s/rNvVrd9V6o",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/8J9r2VfMPt"
+    "https://aka.doubaocdn.com/s/rNvVrd9V6o"
   ],
-  "notes": "1) OCR 提速：rec 单独建会话（intraOp=1、interOp=1），不再和 det 抢 6 路线程，单框均耗时 314ms→279ms；2) det 执行器改成实测择优：CPU 与 NNAPI 各跑一次同尺寸自检，NNAPI 至少快 15% 才换，不再用固定 1500ms 闸门误杀；3) 链路一行未改：加油/充电（文字识别）→ 充电（坐标）→ 我的（坐标）→ 会员中心（坐标，距底 39% 居中）→ 返回一次 → 优惠券（坐标）→ 截图识别有效期，没有多余点击/返回/下滑；4) 真机 2.1.312 一轮 28.391 秒通过（应用启动 11s + 链路 17s，瓶颈在滴滴冷启动与 OCR）。"
+  "notes": "1) 「加油/充电」改口径：首次文字识别到的坐标写入本机配置（home_fuel），后续一律读配置坐标直点、不再识别——首页那一帧即便漏认「加油/充电」也不会再卡住；真机日志已验证：首轮「文字识别」→ 写 home_fuel 0.5,0.7633；第二轮直接「按本机已学坐标点 @540,1832」并标为「加油/充电（坐标）」；2) 新增超时全量复核：任何阶段停留超时（普通阶朇 12 秒、签到 25 秒）时，拿当前这一帧整屏 OCR 结果逐条复核四个坐标入口与弹窗数据，认出哪个就按本帧位置更新那条配置，认不出就不动，同时该帧有明确关闭证据就尝试关弹窗；只写配置、只关弹窗，不点任何链路外步骤。"
 }
