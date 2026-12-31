@@ -1,12 +1,12 @@
 {
-  "versionCode": 396,
-  "versionName": "2.1.327",
-  "url": "https://aka.doubaocdn.com/s/5kuGpKJCBZ",
-  "size": 31585854,
-  "sha256": "744e79e06845a27c847de8ab2d0ffa587d607e3202b27568c7c67d502a840b62",
-  "mirror": "https://aka.doubaocdn.com/s/5kuGpKJCBZ",
+  "versionCode": 397,
+  "versionName": "2.1.328",
+  "url": "https://aka.doubaocdn.com/s/o0mvHlPJhI",
+  "size": 31841422,
+  "sha256": "94c39027bd1be919d97acbf84da8e2a29cb961a33d392a3c7231364ead55ae43",
+  "mirror": "https://aka.doubaocdn.com/s/o0mvHlPJhI",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/5kuGpKJCBZ"
+    "https://aka.doubaocdn.com/s/o0mvHlPJhI"
   ],
-  "notes": "只改识别引擎出字快慢，不动流程、不动坐标、不动识别范围：①rec 输入高由 48 降到 40，单框面积 0.69×，单框耗时 229ms→174ms；②rec 并行线程由 min(7,核-1) 放到 min(8,核)，8 核全用；det 预算保持 210000（det 由 333ms/帧 降到 189ms/帧）。真机 2.1.327 连测三轮（17:46 / 17:47 / 17:48）：单帧识别 1555ms→945ms / 1268ms，整轮 24.9s→17.147s / 18.293s，链路与坐标完全一致（加油/充电 OCR@540,1832、充电坐标@812,1165、我的连点两次@945,2372、会员中心@597,1452），已签到×4 正常收工，弹窗库干净。"
+  "notes": "三条用户口径：①同帧已经判出「我的」页（strict / looksLikeMyPage / guessPage 任一命中），不再回退到「找我的」补点——原来只看 onMyPageStrict，和阶段路由的 guessPage=我的 互相打架，同一帧打两条矛盾日志白等 2 秒；②超时兜底 60 秒收紧到 15 秒，页面停留超过 15 秒即结束滴滴进程重新开始签到流程（只此一条超时口径）；③「会员中心」点完后的等候时间压到 0，删掉原来「刚点过不到 1.2 秒先等等」那道拦路，下一帧立刻按本帧特征判定是否已是会员中心页；签到点击后立即截图落记录页、不等待直接进下一轮。真机 2.1.328（18:05 轮，18.271 秒）：加油/充电 OCR@540,1832 → 充电坐标@812,1165 → 我的连点两次@945,2372 → 我的页确认后下一帧即点会员中心@597,1452 → 找签到 → 已签到×4 收工，全程无「点击被吞掉了」回退、弹窗库干净；OCR 8 帧 6070ms（均 758ms，det 275ms/帧，rec 167ms/框）。"
 }
