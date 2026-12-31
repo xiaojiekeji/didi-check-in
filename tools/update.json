@@ -1,12 +1,12 @@
 {
-  "versionCode": 376,
-  "versionName": "2.1.307",
-  "url": "https://aka.doubaocdn.com/s/cCgpzvWXIg",
-  "size": 31826488,
-  "sha256": "3d24535d0451866b6c4b7eaf6f12911315b1e590d9e74df183067f0af5b176e6",
-  "mirror": "https://aka.doubaocdn.com/s/cCgpzvWXIg",
+  "versionCode": 378,
+  "versionName": "2.1.309",
+  "url": "https://aka.doubaocdn.com/s/Jr1VQ92GOA",
+  "size": 31577662,
+  "sha256": "745acd16d7b85a0af27ecfdbb1eed7a078c8f71970042641bc3ae6452e0fbe0b",
+  "mirror": "https://aka.doubaocdn.com/s/Jr1VQ92GOA",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/cCgpzvWXIg"
+    "https://aka.doubaocdn.com/s/Jr1VQ92GOA"
   ],
-  "notes": "1) 不再关闭手机锁屏：删掉 locksettings set-disabled true 这段代码，root 执行层加硬拦截，锁屏只做点亮/上滑，不写任何锁屏设置；2) 分辨率一律读手机真实分辨率（getRealSize），App 内无内置分辨率与像素坐标，全部判定/容差按真实分辨率换算，新增 device_profile.txt 记录真实分辨率，坐标与弹窗特征按真实分辨率分键存档；3) 新增日志上传：每轮结束自动打包（日志+坐标+弹窗库+分辨率档案+记录）并发邮件或 HTTP，3 小时节流，本机留档 files/exports，日志页新增「上传日志」「自动上传」按钮；4) 后台低频率检查版本，发现新版发通知，老版本也能自己发现升级。"
+  "notes": "1) 会员中心这一步：改为先读本机配置坐标（距底 39% 居中，按手机真实分辨率算出来的），配置没有或被改分辨率才重算并写回，读到就直接点，不做文字识别、不加等待；2) 点完不再乐观跳进签到阶段：本帧还是「我的」页就按同一条配置坐标补点第 2 次，认出签到页才进签到判定，避免在没跳转的页上空等 10 轮；3) 记录页修复：第 8 列「执行方式」之前漏写，现已落盘（例：加油/充电（文字识别） → 充电（坐标） → 我的（坐标） → 会员中心（坐标） → 优惠券（坐标））；4) 日志包额外写一份到系统「下载/充电签到助手/」，没配邮箱也能取日志。"
 }
