@@ -1,12 +1,12 @@
 {
-  "versionCode": 378,
-  "versionName": "2.1.309",
-  "url": "https://aka.doubaocdn.com/s/Jr1VQ92GOA",
-  "size": 31577662,
-  "sha256": "745acd16d7b85a0af27ecfdbb1eed7a078c8f71970042641bc3ae6452e0fbe0b",
-  "mirror": "https://aka.doubaocdn.com/s/Jr1VQ92GOA",
+  "versionCode": 381,
+  "versionName": "2.1.312",
+  "url": "https://aka.doubaocdn.com/s/8J9r2VfMPt",
+  "size": 31581758,
+  "sha256": "555523805a1e84dc939f739cd7bfe6d27dd1810ff331b151ecaaceadd08ef5b0",
+  "mirror": "https://aka.doubaocdn.com/s/8J9r2VfMPt",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/Jr1VQ92GOA"
+    "https://aka.doubaocdn.com/s/8J9r2VfMPt"
   ],
-  "notes": "1) 会员中心这一步：改为先读本机配置坐标（距底 39% 居中，按手机真实分辨率算出来的），配置没有或被改分辨率才重算并写回，读到就直接点，不做文字识别、不加等待；2) 点完不再乐观跳进签到阶段：本帧还是「我的」页就按同一条配置坐标补点第 2 次，认出签到页才进签到判定，避免在没跳转的页上空等 10 轮；3) 记录页修复：第 8 列「执行方式」之前漏写，现已落盘（例：加油/充电（文字识别） → 充电（坐标） → 我的（坐标） → 会员中心（坐标） → 优惠券（坐标））；4) 日志包额外写一份到系统「下载/充电签到助手/」，没配邮箱也能取日志。"
+  "notes": "1) OCR 提速：rec 单独建会话（intraOp=1、interOp=1），不再和 det 抢 6 路线程，单框均耗时 314ms→279ms；2) det 执行器改成实测择优：CPU 与 NNAPI 各跑一次同尺寸自检，NNAPI 至少快 15% 才换，不再用固定 1500ms 闸门误杀；3) 链路一行未改：加油/充电（文字识别）→ 充电（坐标）→ 我的（坐标）→ 会员中心（坐标，距底 39% 居中）→ 返回一次 → 优惠券（坐标）→ 截图识别有效期，没有多余点击/返回/下滑；4) 真机 2.1.312 一轮 28.391 秒通过（应用启动 11s + 链路 17s，瓶颈在滴滴冷启动与 OCR）。"
 }
