@@ -1,12 +1,13 @@
 {
-  "versionCode": 382,
-  "versionName": "2.1.313",
-  "url": "https://aka.doubaocdn.com/s/rNvVrd9V6o",
+  "versionCode": 386,
+  "versionName": "2.1.317",
+  "url": "https://aka.doubaocdn.com/s/wtaTeeBU2i",
   "size": 31581758,
-  "sha256": "c75b2317383d5fa75e93aedb10f71be715f1c615366bda2347e4d654d59b8a56",
-  "mirror": "https://aka.doubaocdn.com/s/rNvVrd9V6o",
+  "sha256": "95ff026528a31092879b20f05131303f1c7d6c3350427c86ceb8fa60a8719a4a",
+  "mirror": "https://aka.doubaocdn.com/s/wtaTeeBU2i",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/rNvVrd9V6o"
+    "https://aka.doubaocdn.com/s/wtaTeeBU2i"
   ],
-  "notes": "1) 「加油/充电」改口径：首次文字识别到的坐标写入本机配置（home_fuel），后续一律读配置坐标直点、不再识别——首页那一帧即便漏认「加油/充电」也不会再卡住；真机日志已验证：首轮「文字识别」→ 写 home_fuel 0.5,0.7633；第二轮直接「按本机已学坐标点 @540,1832」并标为「加油/充电（坐标）」；2) 新增超时全量复核：任何阶段停留超时（普通阶朇 12 秒、签到 25 秒）时，拿当前这一帧整屏 OCR 结果逐条复核四个坐标入口与弹窗数据，认出哪个就按本帧位置更新那条配置，认不出就不动，同时该帧有明确关闭证据就尝试关弹窗；只写配置、只关弹窗，不点任何链路外步骤。"
+  "notes": "1) 链路外点击硬拦截：任何点击目标只要命中「更多服务 / 车主服务 / 未使用筛选 / 签到有礼 / 会员卡 / 领券 / 领取福利 / 全部收下」等底层逻辑里没有的词，当场拦掉不点并记日志；2) 删掉 stepAllowsButton 里「更多服务」放行这条链路外残留许可（死代码整块移除）；3) 弹窗处理改「先截图、再分析」：判定为弹窗的那一帧先整屏存样到 files/popups/，再走 库/文字/节点/图形 四路找关闭键，关掉后把关闭键与样本一起写成弹窗特征（files/config/popup_buttons.txt），下次命中特征直接按配置坐标关；四路都没认出来时样本保留（unresolved- 前缀）并打印压暗/浮层标志/候选坐标，便于复盘。真机 2.1.317 跑通一轮 28.579 秒、签到成功，全程无链路外点击。",
+  "notesLen": 0
 }
