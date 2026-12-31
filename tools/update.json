@@ -1,12 +1,12 @@
 {
-  "versionCode": 387,
-  "versionName": "2.1.318",
-  "url": "https://aka.doubaocdn.com/s/DZd1UGWNEz",
+  "versionCode": 388,
+  "versionName": "2.1.319",
+  "url": "https://aka.doubaocdn.com/s/LxydavwUXt",
   "size": 31581758,
-  "sha256": "402272a90e815ea3aaee79cbee11bbd4c64c69f8ae7732cce732b7464e70949d",
-  "mirror": "https://aka.doubaocdn.com/s/DZd1UGWNEz",
+  "sha256": "2d09f2ce8e9f6d5fb5c4a1178d0c6a249f5eec4e4e952697d21b351175fb8592",
+  "mirror": "https://aka.doubaocdn.com/s/LxydavwUXt",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/DZd1UGWNEz"
+    "https://aka.doubaocdn.com/s/LxydavwUXt"
   ],
-  "notes": "1) 彻底清除「更多服务」团队口径：anchor 名 more_charge 改名为 fuel_entry（旧键由配置清理自动删除），并删掉链路外死常量 mine_member_card / coupon_unused / home_owner / home_tab_home / owner_charge / owner_service / EXP_MORE；2) 任何点击目标命中「更多服务/车主服务/未使用/签到有礼/会员卡/领券/领取福利/全部收下」一律拦下不点并记日志；3) 弹窗改「先截图再分析」：判定为弹窗的那一帧先落样本 files/popups/，再四路找关闭键，关掉后把关闭键+样本写成弹窗特征（files/config/popup_buttons.txt），下次命中特征直接按配置坐标关；四路都认不出时样本保留 unresolved- 并打印压暗/浮层标志/候选。真机 2.1.318 跑通 29.712 秒，链路 5 下点击+1 次返回，全程无链路外点击。"
+  "notes": "1) 删除 fuel_entry 锚点全部代码（常量、STRICT_TEXT_KEYS 条目、配置白名单条目、doCharge 里那条 anchorTap 分支）；2) 重构「加油/充电」入口：不再有独立锚点，唯一取坐标方式是 OCR —— 本帧识别到「加油/充电」就用这个真实坐标写入配置 home_fuel（按真实分辨率归一化）再按识别位置点击，只有本帧漏认且确认为滴滴出行首页时才读配置兜底一次；3) 保留链路外点击硬拦截。真机 2.1.319 两轮：16:41 轮「加油/充电（文字识别）」26.283 秒（会员中心 2 次未跳转收工），16:42 轮 25.083 秒签到成功；home_fuel 时间戳随每轮 OCR 刷新，记录页执行方式为「加油/充电（文字识别） → 充电（坐标） → 我的（坐标） → 会员中心（坐标） → 优惠券（坐标）」。"
 }
