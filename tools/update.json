@@ -1,13 +1,12 @@
 {
-  "versionCode": 386,
-  "versionName": "2.1.317",
-  "url": "https://aka.doubaocdn.com/s/wtaTeeBU2i",
+  "versionCode": 387,
+  "versionName": "2.1.318",
+  "url": "https://aka.doubaocdn.com/s/DZd1UGWNEz",
   "size": 31581758,
-  "sha256": "95ff026528a31092879b20f05131303f1c7d6c3350427c86ceb8fa60a8719a4a",
-  "mirror": "https://aka.doubaocdn.com/s/wtaTeeBU2i",
+  "sha256": "402272a90e815ea3aaee79cbee11bbd4c64c69f8ae7732cce732b7464e70949d",
+  "mirror": "https://aka.doubaocdn.com/s/DZd1UGWNEz",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/wtaTeeBU2i"
+    "https://aka.doubaocdn.com/s/DZd1UGWNEz"
   ],
-  "notes": "1) 链路外点击硬拦截：任何点击目标只要命中「更多服务 / 车主服务 / 未使用筛选 / 签到有礼 / 会员卡 / 领券 / 领取福利 / 全部收下」等底层逻辑里没有的词，当场拦掉不点并记日志；2) 删掉 stepAllowsButton 里「更多服务」放行这条链路外残留许可（死代码整块移除）；3) 弹窗处理改「先截图、再分析」：判定为弹窗的那一帧先整屏存样到 files/popups/，再走 库/文字/节点/图形 四路找关闭键，关掉后把关闭键与样本一起写成弹窗特征（files/config/popup_buttons.txt），下次命中特征直接按配置坐标关；四路都没认出来时样本保留（unresolved- 前缀）并打印压暗/浮层标志/候选坐标，便于复盘。真机 2.1.317 跑通一轮 28.579 秒、签到成功，全程无链路外点击。",
-  "notesLen": 0
+  "notes": "1) 彻底清除「更多服务」团队口径：anchor 名 more_charge 改名为 fuel_entry（旧键由配置清理自动删除），并删掉链路外死常量 mine_member_card / coupon_unused / home_owner / home_tab_home / owner_charge / owner_service / EXP_MORE；2) 任何点击目标命中「更多服务/车主服务/未使用/签到有礼/会员卡/领券/领取福利/全部收下」一律拦下不点并记日志；3) 弹窗改「先截图再分析」：判定为弹窗的那一帧先落样本 files/popups/，再四路找关闭键，关掉后把关闭键+样本写成弹窗特征（files/config/popup_buttons.txt），下次命中特征直接按配置坐标关；四路都认不出时样本保留 unresolved- 并打印压暗/浮层标志/候选。真机 2.1.318 跑通 29.712 秒，链路 5 下点击+1 次返回，全程无链路外点击。"
 }
