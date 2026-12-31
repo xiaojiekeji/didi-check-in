@@ -1,12 +1,12 @@
 {
-  "versionCode": 397,
-  "versionName": "2.1.328",
-  "url": "https://aka.doubaocdn.com/s/o0mvHlPJhI",
-  "size": 31841422,
-  "sha256": "94c39027bd1be919d97acbf84da8e2a29cb961a33d392a3c7231364ead55ae43",
-  "mirror": "https://aka.doubaocdn.com/s/o0mvHlPJhI",
+  "versionCode": 398,
+  "versionName": "2.1.329",
+  "url": "https://aka.doubaocdn.com/s/orkoosXqRL",
+  "size": 31585854,
+  "sha256": "a83e37f24a8f975c06c962669f7458774b0f3d185107e164cdfc3870985b54b7",
+  "mirror": "https://aka.doubaocdn.com/s/orkoosXqRL",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/o0mvHlPJhI"
+    "https://aka.doubaocdn.com/s/orkoosXqRL"
   ],
-  "notes": "三条用户口径：①同帧已经判出「我的」页（strict / looksLikeMyPage / guessPage 任一命中），不再回退到「找我的」补点——原来只看 onMyPageStrict，和阶段路由的 guessPage=我的 互相打架，同一帧打两条矛盾日志白等 2 秒；②超时兜底 60 秒收紧到 15 秒，页面停留超过 15 秒即结束滴滴进程重新开始签到流程（只此一条超时口径）；③「会员中心」点完后的等候时间压到 0，删掉原来「刚点过不到 1.2 秒先等等」那道拦路，下一帧立刻按本帧特征判定是否已是会员中心页；签到点击后立即截图落记录页、不等待直接进下一轮。真机 2.1.328（18:05 轮，18.271 秒）：加油/充电 OCR@540,1832 → 充电坐标@812,1165 → 我的连点两次@945,2372 → 我的页确认后下一帧即点会员中心@597,1452 → 找签到 → 已签到×4 收工，全程无「点击被吞掉了」回退、弹窗库干净；OCR 8 帧 6070ms（均 758ms，det 275ms/帧，rec 167ms/框）。"
+  "notes": "方案 A+B（只改判定轮次，不改链路、不加步骤）：A「我的」页判定统一为 strict / looksLikeMyPage / guessPage==我的 任一命中，同帧已判出就立刻点「会员中心」，不再多等一帧；B 签到卡「已签到 N 格且无签到按钮」的确认轮次 2→1，第一帧即按今日已签收工。真机 2.1.329：18:20:42→18:21:01 共 19.28 秒，链路 加油/充电 OCR@540,1832（写配置 home_fuel）→ 充电坐标@812,1165 → 我的连点两次@863,2291 → 同帧判我的页 → 会员中心@597,1452（节点点击成功，201ms 切页）→ 找签到第一帧即判已签到×4 收工 → 返回一次 → 优惠券@416,902（坐标）→ 读第一行有效期；OCR 7 帧 8794ms（均 1256ms，rec 191ms/框，机器已热）。另有一轮 18:19:59 点会员中心落空（55.3%/60.5% 落在会员卡上），按「只点一次不补点」等满 15 秒超时重跑，整轮 36.87 秒。"
 }
