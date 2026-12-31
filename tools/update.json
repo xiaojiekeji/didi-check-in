@@ -1,12 +1,13 @@
 {
-  "versionCode": 432,
-  "versionName": "2.1.363",
-  "url": "https://aka.doubaocdn.com/s/TOmNWiWyPy",
-  "size": 31595816,
-  "sha256": "a90bda3e0b482d688ffc8ba3d734f170b69663ed75ec2b37e1b04dfaada55333",
-  "mirror": "https://aka.doubaocdn.com/s/TOmNWiWyPy",
+  "versionCode": 443,
+  "versionName": "2.1.374",
+  "url": "https://aka.doubaocdn.com/s/FRoxas7dUd",
+  "size": 31596796,
+  "sha256": "ceee8f6c76a45712da49ff0e904d33db4bc5020b66b7ec7d560952cca856bdbe",
+  "mirror": "https://aka.doubaocdn.com/s/FRoxas7dUd",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/TOmNWiWyPy"
+    "https://aka.doubaocdn.com/s/FRoxas7dUd"
   ],
-  "notes": "2.1.363（vc432）三项实测改动：①同帧合并——本帧一旦认出当前是哪一页，就把「切阶段」和「这一步的点击」放在同一帧里做完，不再白扔一帧整屏 OCR（首页那一段从 3 帧降到 1 帧，省约 4.6 秒）；②弹窗伪特征收紧——本帧已是主线页（首页/能源选择页/我的/会员中心/签到页）且屏幕没被压暗时，× 字形与已学关闭小图都不算关闭图标、也不写库，文字关闭键与无障碍关闭节点照旧；彻底根治「首页地址胶囊被学成关闭键 → 点到车主页签 → 误入添加爱车 → 白烧 10 秒重跑」；③能源选择页首学目标由「充电就是快」改为「充电」两字，取中心点写配置 energy_charge，后续一律只读坐标。真机 1080x2400：首装轮 23.625 秒、配置轮 23.367 秒，两轮均无弹窗误判、无乱点、无重跑，会员中心按 55.3%/60.5% 算出的 597,1452 一次点中控件节点，我的变色判定 1025ms。剩余耗时主要是滴滴冷启动 5 秒 + 每帧整屏 OCR 约 2 秒（det 6.1s/5 帧）。"
+  "notes": "2.1.374（vc443）：①签到天数改为「控件树里 5 个已签到节点即第 5 天」，节点读不到才退 OCR 并按位置去重，修掉 2.1.373 把同一格读两遍算成第 10 天的问题；②跨轮状态复位（flowSignTapped/flowSignShotOk/flowBackDone/flowCouponTapped/shotPending/signDay/liveNodeX/Y/backDeniedCount）在 resetRoundProgress 里全部清零，修掉第二轮跳过签到/截图/返回的问题；③加油/充电 节点定格校验（连续两帧同中心 ±6px 才点）。真机 NX809J 1216x2688 两轮实测：首轮 13.753 秒（含锁屏自动解锁 5.0 秒）、结束滴滴进程重跑 7.633 秒；两轮均签到第 5 天、签到整屏+签到领券局部图存档、唯一一次返回生效、优惠券有效期 2027-01-16 读出，无超时重跑。",
+  "historyNotes": "2.1.363（vc432）提升同帧合并、弹窗伪特征收紧、能源选择页首学「充电」两字"
 }
