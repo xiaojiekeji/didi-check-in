@@ -1,13 +1,13 @@
 {
-  "versionCode": 459,
-  "versionName": "2.1.390",
-  "url": "https://aka.doubaocdn.com/s/Qz61guFDML",
+  "versionCode": 460,
+  "versionName": "2.1.391",
+  "url": "https://aka.doubaocdn.com/s/Ru9QFytryx",
   "size": 31605020,
-  "sha256": "ec296ef5e5be49949fb25043cc984a1bd33c6f84f2d355877267659bf4e5f7d2",
-  "mirror": "https://aka.doubaocdn.com/s/Qz61guFDML",
+  "sha256": "2c95dd159fde680f7e272402201ea19f6f1d76a8bbd5d7c6deecdc9bf23ea53f",
+  "mirror": "https://aka.doubaocdn.com/s/Ru9QFytryx",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/Qz61guFDML"
+    "https://aka.doubaocdn.com/s/Ru9QFytryx"
   ],
-  "notes": "2.1.390（vc459）：卸载重装不再退回「剩余 7 天试用」。①实测确认 /sdcard/Android/media/<包名>/ 会被卸载连目录删掉，不再把它当主副本；真正活过卸载的位置改成「系统设置 Settings.Secure」与「/sdcard/Documents/didi/didi_license.dat」两处，读取时取最早试用起点，绝不重新计时。②激活页新增「开启「所有文件访问」」引导按钮：这份记录卸载后仍在，但重装后权限被系统清掉，点一次即读回并按真实剩余天数解锁。③回到前台自动重读一次记录，读到就按真实剩余天数解锁，不需要再手点「试用 7 天」。④机器码保持 IMEI 优先，Android 10+ 普通安装读不到 IMEI 时回落硬件锚点哈希，老激活码继续有效。⑤修掉公共目录同名副本一天堆 31 份的重复写入（写入前按已有行更新，不再每次插新行）。vivo V2313A 实测：卸载重装后日志为「跨卸载记录来自 系统设置 Settings.Secure（试用起点 2026-12-31 01:19，剩余 6 天，不重新计时）」，首页显示「试用中，还剩 6 天」。",
-  "historyNotes": "2.1.389（vc458）改直连 provider 写 Settings.System 仍被系统拒绝；2.1.388（vc457）首次加入系统设置持久化，写失败；2.1.387（vc456）浮层交回弹窗步"
+  "notes": "2.1.391（vc460）：修浮层压屏时的乱点。①修 2.1.387 的死代码：站列表上压着整屏活动浮层（「免费领260度电」这类）时，底栏「我的」两字仍在屏上，主线页判据恒为真，2.1.362 的收紧会先 return，专门开的窄口子永远走不到 —— 浮层关不掉，后面按坐标点底栏就点进浮层。现在把窄口子判据提到收紧之前，三重条件（站列表 + 认到浮层标题 + 屏没压暗）同时成立才放行，首页/我的页/会员中心/签到页一律不放开。②「我的」补点加遮挡守卫：本帧压着整屏浮层时一律不补点（底栏坐标点下去必落进浮层），交给弹窗步先关或等满 15 秒超时重跑，只做「少点一次」，不新增任何点击。vivo V2313A 实测两轮：首装 27.435 秒（我的点空 4.1 秒后补点成功）、复跑 23.785 秒（充电就是快/我的/会员中心/优惠券全部读配置坐标），两轮签到第 5 天并带签到领券局部图入记录页。",
+  "historyNotes": "2.1.390（vc459）卸载重装保留真实剩余试用；2.1.389（vc458）Settings.System 写入被系统拒；2.1.387（vc456）浮层窄口子（未生效）"
 }
