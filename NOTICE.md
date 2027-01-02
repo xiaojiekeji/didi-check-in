@@ -9,7 +9,6 @@
 | PaddleOCR PP-OCRv4 mobile 检测模型 | `app/src/main/assets/ocr/det.onnx` | Apache-2.0 | 文字检测 |
 | PaddleOCR PP-OCRv4 mobile 识别模型 | `app/src/main/assets/ocr/rec.onnx` | Apache-2.0 | 文字识别 |
 | PaddleOCR 字典 | `app/src/main/assets/ocr/keys.txt` | Apache-2.0 | 识别字符表 |
-| `mine_icon_ref.png` | 本项目自建于真机截图 | MIT | 底栏「我的」图标形状对照 |
 
 说明：
 

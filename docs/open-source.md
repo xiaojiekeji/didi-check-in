@@ -12,7 +12,7 @@
 | 项目起点 | 2025 年自零手写，无上游工程、无脚手架生成代码 |
 | 源码规模 | 37 个 `.java` / 23,179 行 / 1.1 MB（`app/src/main/java/com/doubao/autocheckin`） |
 | 第三方业务代码 | **无**。没有引用、贴入、改写任何他人业务实现 |
-| 第三方库与模型（以二进制/资源形式引用，不属于申报的源程序） | ONNX Runtime Android 1.17.1（MIT）、PaddleOCR PP-OCRv4 det/rec 模型与 keys.txt（Apache-2.0）、`mine_icon_ref.png`（作者自建）—— 均见 `NOTICE.md` |
+| 第三方库与模型（以二进制/资源形式引用，不属于申报的源程序） | ONNX Runtime Android 1.17.1（MIT）、PaddleOCR PP-OCRv4 det/rec 模型与 keys.txt（Apache-2.0）—— 均见 `NOTICE.md` |
 | 与被操作 App（滴滴出行 / 小桔充电）的关系 | 零代码复用：只做本机无障碍点击 + 本机离线 OCR，不抓包、不逆向其代码、不伪造其接口请求 |
 
 ## 2. 历史沿革（如实记录，不影响原创性认定）
