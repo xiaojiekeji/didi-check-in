@@ -52,7 +52,7 @@ public class ApkProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        // 只允许读自己缓存目录里的 apk，防路径穿越
+        // 只允许读自己缓存目录里的 apk，防止路径穿越
         if (name == null || !name.endsWith(".apk")
                 || name.contains("/") || name.contains("\\") || name.contains("..")) {
             throw new FileNotFoundException("bad name: " + name);

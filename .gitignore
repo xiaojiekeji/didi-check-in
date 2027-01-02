@@ -9,3 +9,7 @@
 *.apk
 *.keystore
 .DS_Store
+# 本地测试/构建临时目录（不进仓库）
+/chk*/
+/rel/
+*.log

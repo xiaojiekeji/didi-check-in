@@ -33,17 +33,19 @@ public final class CheckinScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 下一次触发时间：今天的目标时刻 + 0~60 分钟随机偏移（默认 7:00 起，落在 7:00~8:00），已过则顺延到明天。 */
+    /**
+     * 下一次触发时间：用户设定的时刻准点执行，不再叠加随机偏移——
+     * 通知里写的就是实际执行时刻，避免「设置 00:32、通知显示 7:00、实际 1 点多才跑」。
+     * 已过点则顺延到明天同一时刻。
+     */
     public static long nextDailyMillis(Context c) {
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, Config.hour(c));
         cal.set(Calendar.MINUTE, Config.minute(c));
         cal.set(Calendar.SECOND, 0);
         cal.set(Calendar.MILLISECOND, 0);
-        cal.add(Calendar.MINUTE, RND.nextInt(61));
         if (cal.getTimeInMillis() < System.currentTimeMillis() + 60_000L) {
             cal.add(Calendar.DAY_OF_YEAR, 1);
-            cal.add(Calendar.MINUTE, RND.nextInt(61));
         }
         return cal.getTimeInMillis();
     }

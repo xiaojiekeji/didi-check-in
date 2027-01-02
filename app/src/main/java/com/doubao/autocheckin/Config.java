@@ -7,13 +7,10 @@ import android.content.SharedPreferences;
 public final class Config {
 
     private static final String SP = "checkin_cfg";
-    /** 每日执行时刻：7:30 + 0~30 分钟随机偏移，实际落在 7:00~8:00 之间。 */
+    /** 每日执行时刻：默认 07:00，用户可在设置里改成任意时刻，到点准点执行（不再随机偏移）。 */
     public static final int DEF_HOUR = 7;
     public static final int DEF_MINUTE = 0;
     public static final String DEF_PACKAGE = "com.sdu.didi.psnger";
-    /** 锁屏解锁密码（原样输入，仅存本机）。 */
-    public static final String DEF_PIN = "688888";
-
     private Config() {
     }
 
@@ -33,19 +30,55 @@ public final class Config {
         sp(c).edit().putInt("hour", hour).putInt("minute", minute).apply();
     }
 
+    /** 2.1.88：调试开关——强制按「无 root 手机」跑，用来在 root 机上验证无 root 分支。 */
+    public static boolean forceNoRoot(Context c) {
+        return sp(c).getBoolean("force_noroot", false);
+    }
+
+    public static void setForceNoRoot(Context c, boolean on) {
+        sp(c).edit().putBoolean("force_noroot", on).apply();
+    }
+
+    /**
+     * 2.1.98（用户口径）：静默 root 开关，默认关。
+     * 关着的时候 App 一律不执行 su —— 也就永远不会触发 KernelSU / Magisk 的「超级用户」授权窗口；
+     * 用户要 root 能力，先自己在 root 管理器里把本应用设为允许，再来设置页打开这个开关。
+     */
+    public static boolean silentRoot(Context c) {
+        return sp(c).getBoolean("silent_root", false);
+    }
+
+    public static void setSilentRoot(Context c, boolean on) {
+        sp(c).edit().putBoolean("silent_root", on).apply();
+    }
+
     public static String targetPackage(Context c) {
         String v = sp(c).getString("pkg", DEF_PACKAGE);
         return (v == null || v.trim().isEmpty()) ? DEF_PACKAGE : v.trim();
     }
 
-    /** 锁屏密码：用于锁屏时自动输入（只在有密码锁的机器上生效）。 */
+    /**
+     * 锁屏解锁密码（v2.1.48）：**没有默认值**。
+     * 只有用户在设置页「锁屏解锁密码」里亲手填过（pinUserSet=true）才会返回内容，
+     * 没填过一律返回空串 —— 自动打卡遇到锁屏时就不会瞎猜密码，也不会去动系统凭据。
+     */
     public static String pin(Context c) {
-        String v = sp(c).getString("pin", DEF_PIN);
-        return v == null ? DEF_PIN : v;
+        if (!sp(c).getBoolean("pinUserSet", false)) {
+            return "";
+        }
+        String v = sp(c).getString("pin", "");
+        return v == null ? "" : v.trim();
+    }
+
+    /** 用户是否已经填过解锁密码。 */
+    public static boolean hasPin(Context c) {
+        return !pin(c).isEmpty();
     }
 
     public static void setPin(Context c, String pin) {
-        sp(c).edit().putString("pin", pin == null ? "" : pin).apply();
+        String v = pin == null ? "" : pin.replaceAll("[^0-9]", "");
+        sp(c).edit().putString("pin", v)
+                .putBoolean("pinUserSet", !v.isEmpty()).apply();
     }
 
     public static void setTargetPackage(Context c, String pkg) {
@@ -152,5 +185,89 @@ public final class Config {
 
     public static void setNextRemind(Context c, long at) {
         sp(c).edit().putLong("nextRemind", at).apply();
+    }
+
+    // ---------------------------------------------------------------- 2.1.67 签到按钮坐标记忆
+    // 第一轮 5 天用图像识别找出「签到」按钮并逐天记坐标；一轮签完后第 6 天起直接按坐标点，不再识别。
+
+    /** 第 day 天（1~5）的按钮坐标是否已经记过。 */
+    public static boolean hasSignCoord(Context c, int day) {
+        String v = sp(c).getString("sc" + day, "");
+        return v != null && v.contains(",");
+    }
+
+    /** 记下第 day 天「签到」按钮在屏幕上的相对位置（0~1），换分辨率也能用。 */
+    public static void setSignCoord(Context c, int day, int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0 || day < 1 || day > 5) {
+            return;
+        }
+        sp(c).edit().putString("sc" + day, (x * 1f / w) + "," + (y * 1f / h)).apply();
+    }
+
+    /** 取第 day 天按钮的绝对坐标；没记过返回 null。 */
+    public static int[] signCoord(Context c, int day, int w, int h) {
+        String v = sp(c).getString("sc" + day, "");
+        if (v == null || !v.contains(",")) {
+            return null;
+        }
+        try {
+            String[] ps = v.split(",");
+            int x = (int) (Float.parseFloat(ps[0].trim()) * w);
+            int y = (int) (Float.parseFloat(ps[1].trim()) * h);
+            if (x <= 0 || y <= 0 || x >= w || y >= h) {
+                return null;
+            }
+            return new int[]{x, y};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static void clearSignCoord(Context c, int day) {
+        sp(c).edit().remove("sc" + day).apply();
+    }
+
+    /** 已经记了几个坐标（0~5），用于日志与「一轮是否已经跑完」。 */
+    public static int signCoordCount(Context c) {
+        int n = 0;
+        for (int d = 1; d <= 5; d++) {
+            if (hasSignCoord(c, d)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * 2.1.207 调速开关（只用于真机压测）：files/jump_scale.txt 里写一个系数，
+     * 所有「跳转等待」按这个系数缩放；文件不存在或非法 → 1.0（即当前最优取值，行为与 2.1.206 完全一致）。
+     */
+    public static float jumpScale(Context c) {
+        java.io.BufferedReader br = null;
+        try {
+            java.io.File f = new java.io.File(c.getFilesDir(), "jump_scale.txt");
+            if (!f.exists()) {
+                return 1.0f;
+            }
+            br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+            String line = br.readLine();
+            if (line == null) {
+                return 1.0f;
+            }
+            float v = Float.parseFloat(line.trim());
+            if (Float.isNaN(v) || v < 0.3f || v > 1.05f) {
+                return 1.0f;
+            }
+            return v;
+        } catch (Throwable t) {
+            return 1.0f;
+        } finally {
+            try {
+                if (br != null) {
+                    br.close();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }

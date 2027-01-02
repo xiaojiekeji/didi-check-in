@@ -10,6 +10,18 @@
         <item>车主</item>
     </string-array>
 
+    <!-- 车主页顶部子分类「车主服务」：不点它，「滴滴充电」入口不会出现 -->
+    <string-array name="kw_owner_service">
+        <item>车主服务</item>
+    </string-array>
+
+    <!-- 充电「我的」页会员卡上的签到文案：整卡可点，也是进会员中心的入口 -->
+    <string-array name="kw_sign_card">
+        <item>签到最高得</item>
+        <item>签到有礼</item>
+        <item>签到领</item>
+    </string-array>
+
     <!-- 车主页里的「滴滴充电 / 小桔充电」入口（v1.5.6 加宽：入口文案改版成「充电」「充电服务」也能认） -->
     <string-array name="kw_charge">
         <item>滴滴充电</item>
@@ -45,13 +57,16 @@
         <item>签到</item>
     </string-array>
 
-    <!-- 已经签过的判定文案（优先于签到按钮判断） -->
+    <!--
+        v2.1.39：只收「签完之后才会出现」的完成态文案。
+        绝对不能放裸词「已签到」——签到卡上历史日期格子下方常驻「已签到」，
+        卡上标题还有「本轮签到完成或断签自动进入下一轮」，两者都不是今天的签到状态，
+        旧版据此会在「立即签到」还没点的情况下直接判已签并结束流程。
+    -->
     <string-array name="kw_signed">
         <item>今日已签到</item>
-        <item>已签到</item>
         <item>明天再来</item>
         <item>明日再来</item>
-        <item>已领取</item>
     </string-array>
 
     <!-- 签到成功的判定文案（只认明确的成功字样，避免被首页广告的「恭喜/获得」误判） -->
@@ -59,7 +74,7 @@
         <item>签到成功</item>
         <item>领取成功</item>
         <item>签到完成</item>
-        <item>已签到</item>
+        <item>今日已签到</item>
         <item>明天再来</item>
     </string-array>
 
@@ -76,6 +91,9 @@
         <item>以后再说</item>
         <item>暂不</item>
         <item>稍后</item>
+        <item>忽略</item>
+        <item>跳过广告</item>
+        <item>关闭广告</item>
         <item>不再提示</item>
         <item>放弃</item>
     </string-array>
@@ -108,6 +126,15 @@
         <item>暂不</item>
         <item>跳过</item>
         <item>取消</item>
+        <item>收下</item>
+        <item>充电好礼</item>
+        <item>领取后7天内有效</item>
+        <item>100元礼包</item>
+        <item>稍后再说</item>
+        <item>下次再说</item>
+        <item>残忍拒绝</item>
+        <item>暂时不要</item>
+        <item>关闭</item>
     </string-array>
     <!--
         系统「应用启动」确认弹窗（国产 ROM 从别的 App 跳转滴滴时会弹）：
@@ -139,5 +166,19 @@
         <item>去开启无障碍服务</item>
         <item>加入电池优化白名单</item>
         <item>今日打卡</item>
+    </string-array>
+    <string-array name="kw_activity">
+        <item>活动规则</item>
+        <item>活动时间</item>
+        <item>活动说明</item>
+        <item>活动详情</item>
+        <item>抽奖次数</item>
+        <item>邀请好友</item>
+        <item>立即参与</item>
+        <item>参与活动</item>
+        <item>分享给好友</item>
+        <item>恭喜获得</item>
+        <item>领取福利</item>
+        <item>立即领取</item>
     </string-array>
 </resources>

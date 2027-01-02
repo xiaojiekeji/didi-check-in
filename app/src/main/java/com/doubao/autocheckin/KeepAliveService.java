@@ -25,6 +25,33 @@ public class KeepAliveService extends Service {
     public static final int ID = 11;
     public static final String ACTION_RESTART = "com.doubao.autocheckin.ACTION_KEEPALIVE_RESTART";
 
+    /** 2.1.242：前台常驻服务里每 60 秒自检一次无障碍，掉线立刻写回，不等 15 分钟心跳。 */
+    private static final long A11Y_TICK_MS = 60 * 1000L;
+    private final android.os.Handler hbHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable a11yTick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                if (!License.locked(KeepAliveService.this)) {
+                    new Thread(() -> {
+                        try {
+                            A11yKeeper.ensure(KeepAliveService.this, true);
+                        } catch (Throwable ignored) {
+                        }
+                    }, "a11y-keeper-tick").start();
+                }
+            } catch (Throwable ignored) {
+            }
+            // 2.1.307：后台低频率检查新版本（内部 6 小时节流），老版本也能自己发现升级
+            try {
+                UpdateChecker.notifyIfNewer(KeepAliveService.this);
+            } catch (Throwable ignored) {
+            }
+            hbHandler.postDelayed(this, A11Y_TICK_MS);
+        }
+    };
+
     public static void start(Context c) {
         try {
             Intent i = new Intent(c, KeepAliveService.class);
@@ -44,6 +71,21 @@ public class KeepAliveService extends Service {
         createChannel();
         startForeground(ID, buildNotification());
         Logger.log(this, "保活服务已启动（前台常驻）");
+        // 2.1.350（开屏预加载）：保活服务常驻，进程一起来就预热 OCR 引擎。
+        try {
+            ScreenOcr.warmup(this);
+        } catch (Throwable ignored) {
+        }
+        hbHandler.postDelayed(a11yTick, 5000L);
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            hbHandler.removeCallbacksAndMessages(null);
+        } catch (Throwable ignored) {
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -110,11 +152,54 @@ public class KeepAliveService extends Service {
             b = new Notification.Builder(this);
         }
         return b.setContentTitle("自动签到在后台待命")
-                .setContentText("每天 7:00~8:00 自动执行，点开可查看记录")
+                .setContentText(subtitle(this))
                 .setSmallIcon(getApplicationInfo().icon)
                 .setOngoing(true)
                 .setContentIntent(pi)
                 .setPriority(Notification.PRIORITY_MIN)
                 .build();
+    }
+
+    /** 通知副标题直接读用户设置，设置一改就跟着改，不再写死 7:00~8:00。 */
+    static String subtitle(Context c) {
+        int h = Config.hour(c);
+        int m = Config.minute(c);
+        String when = String.format(java.util.Locale.CHINA, "每天 %02d:%02d 自动执行", h, m);
+        if (Config.isRemindEnabled(c)) {
+            return when + String.format(java.util.Locale.CHINA,
+                    " · 未打卡提醒 %02d:%02d", Config.remindHour(c), Config.remindMinute(c));
+        }
+        return when + "，点开可查看记录";
+    }
+
+    /**
+     * 设置页保存后立刻刷新常驻通知；服务没在跑就把服务重新拉起来。
+     * 只改通知文案，不动任何排程。
+     */
+    public static void updateNotification(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) {
+                return;
+            }
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                b = new Notification.Builder(c, CHANNEL);
+            } else {
+                b = new Notification.Builder(c);
+            }
+            PendingIntent pi = PendingIntent.getActivity(c, 0,
+                    new Intent(c, MainActivity.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.setContentTitle("自动签到在后台待命")
+                    .setContentText(subtitle(c))
+                    .setSmallIcon(c.getApplicationInfo().icon)
+                    .setOngoing(true)
+                    .setContentIntent(pi)
+                    .setPriority(Notification.PRIORITY_MIN);
+            nm.notify(ID, b.build());
+        } catch (Throwable t) {
+            Logger.log(c, "刷新常驻通知失败：" + t);
+        }
     }
 }

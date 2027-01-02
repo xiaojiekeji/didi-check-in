@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#EFF3FB</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#EFF3FB</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#EFF3FB</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowSplashScreenBackground">#EFF3FB</item>
+        <item name="android:windowSplashScreenAnimationDuration">120</item>
+    </style>
+</resources>

@@ -18,8 +18,16 @@ public class TestReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !ACTION_RUN.equals(intent.getAction())) {
+        if (intent == null) {
             return;
+        }
+        if (!ACTION_RUN.equals(intent.getAction())) {
+            return;
+        }
+        // 2.1.350（开屏预加载）：进程一起来就把 OCR 引擎热起来，等真正开跑时引擎已经是热态。
+        try {
+            ScreenOcr.warmup(context);
+        } catch (Throwable ignored) {
         }
         CheckinAccessibilityService svc = CheckinAccessibilityService.getInstance();
         if (svc == null) {
@@ -27,7 +35,12 @@ public class TestReceiver extends BroadcastReceiver {
             Notifier.notify(context, Notifier.ID_FAIL, "远程测试未启动", "无障碍服务未运行");
             return;
         }
-        Logger.log(context, "收到远程测试指令，立即开始一轮打卡");
-        svc.startTask("远程测试");
+        // 2.1.108：允许带 --es src 强制跑一轮（已签到也照跑），只用于真机调试
+        String src = intent.getStringExtra("src");
+        if (src == null || src.trim().isEmpty()) {
+            src = "远程测试";
+        }
+        Logger.log(context, "收到远程测试指令（" + src + "），立即开始一轮打卡");
+        svc.startTask(src);
     }
 }

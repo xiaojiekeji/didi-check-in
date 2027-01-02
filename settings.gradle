@@ -9,6 +9,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // 本地 flatDir：onnxruntime 的 aar 提前下载好放 app/libs
+        // （本机 Gradle 直连 maven 时报证书链错误，所以离线放进来）
+        flatDir {
+            dirs 'app/libs'
+        }
     }
 }
 rootProject.name = "DidiChargeAutoCheckin"

@@ -37,10 +37,19 @@ public class KeepAliveJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        // 2.1.81：付费墙模式下不保活、不排程、不打印心跳
+        if (License.locked(this)) {
+            return false;
+        }
         Logger.log(this, "保活心跳：补齐服务与闹钟");
         KeepAliveService.start(this);
         CheckinScheduler.scheduleDaily(this);
         CheckinScheduler.scheduleReminderDaily(this);
+        // 2.1.98：心跳里顺手自愈无障碍（进程被杀 / 十几天没开 App 也能保持开启）。
+        // 走 A11yKeeper：没开「静默 root」时绝不执行 su，不弹任何 root 授权框。
+        A11yKeeper.scheduleGuard(this);
+        new Thread(() -> A11yKeeper.ensure(KeepAliveJobService.this),
+                "a11y-keeper-hb").start();
         return false;
     }
 
