@@ -3479,23 +3479,25 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * 2.1.425（用户口径）：优惠券列表页读完后，后面的收尾流程全部删掉 —— 只做「结束滴滴进程」，本轮即完成。
-     * <p>不再回桌面压后台、不再 killBackgroundProcesses、不再点桌面图标/拉起本 App、也不再等「记录」页。</p>
+     * 2.1.426（用户口径）：优惠券列表页读完后，收尾只做「结束滴滴进程 → 完成」，并且整个过程不做任何无障碍操作。
+     * <p>顺序：撤悬浮条 → 回桌面（把滴滴压到后台）→ 后台清进程（killBackgroundProcesses，最多两次）。
+     * 后台清不掉就放弃这一步，绝不开「应用信息」页、不点「强行停止」、不点任何按钮；结束时人就停在桌面。</p>
      */
     private void endTaskOnly() {
         Runnable r = new Runnable() {
             @Override // java.lang.Runnable
             public final void run() {
-                boolean ok = false;
                 try {
                     hideRunBar();
-                    ok = forceStopFlowApp();
+                    performGlobalAction(2);
+                    sleepQuietly(600L);
+                    killFlowAppInBackground();
+                    sleepQuietly(300L);
+                    killFlowAppInBackground();
+                    Logger.log(CheckinAccessibilityService.this, "收尾：已回桌面并尝试后台结束滴滴进程（不做无障碍操作，清不掉按规则放弃），本轮完成");
                 } catch (Throwable t) {
-                    Logger.log(CheckinAccessibilityService.this, "收尾：结束滴滴进程异常（" + t + "）");
+                    Logger.log(CheckinAccessibilityService.this, "收尾：已回桌面；后台结束滴滴进程失败（" + t + "），放弃该步骤，本轮完成");
                 }
-                Logger.log(CheckinAccessibilityService.this, ok
-                        ? "收尾：已结束滴滴进程，本轮完成"
-                        : "收尾：本帧没找到「强行停止」，跳过结束滴滴进程，本轮完成");
             }
         };
         Handler h = this.handler;
@@ -3507,92 +3509,23 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * 2.1.424：真正结束滴滴进程 —— 无 root 时唯一可靠的路径是系统「应用信息 → 强行停止」。
-     * 用 Intent 直接打开滴滴的「应用信息」页，只点本帧里写着「强行停止/强制停止/结束运行」的按钮，
-     * 确认弹窗只点「确定」。任何一步找不到就放弃（并记日志），绝不按坐标瞎点，收尾照旧回桌面。
+     * 后台清滴滴进程：只调 ActivityManager.killBackgroundProcesses（无 UI、不做无障碍点击）。
+     * 系统把滴滴保活时它清不掉，调用方按「放弃该步骤」处理即可。
      */
-    private boolean forceStopFlowApp() {
-        boolean ok = false;
+    private boolean killFlowAppInBackground() {
         try {
-            android.content.Intent it = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:" + this.pkg));
-            it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(it);
-            sleepQuietly(1000L);
-            ok = clickTextInFrame(new String[]{"强行停止", "强制停止", "结束运行"}, "「强行停止」");
-            if (ok) {
-                sleepQuietly(800L);
-                clickTextInFrame(new String[]{"确定", "确定停止"}, "「确定」");
-                sleepQuietly(800L);
-            }
-        } catch (Throwable t) {
-            Logger.log(this, "收尾：打开应用信息页失败（" + t + "）");
-        }
-        try {
-            performGlobalAction(2);
-            sleepQuietly(500L);
-        } catch (Throwable ignored) {
-        }
-        return ok;
-    }
-
-    /** 在当前帧里按「完全相同的文字」找节点并点它最近的可点容器（不做模糊匹配，避免点错）。 */
-    private boolean clickTextInFrame(String[] texts, String what) {
-        try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null) {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService("activity");
+            if (am == null) {
                 return false;
             }
-            java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
-            q.add(root);
-            int guard = 0;
-            while (!q.isEmpty() && guard++ < 800) {
-                AccessibilityNodeInfo n = q.poll();
-                if (n == null) {
-                    continue;
-                }
-                CharSequence tx = n.getText();
-                CharSequence de = n.getContentDescription();
-                String s1 = tx == null ? "" : tx.toString().trim();
-                String s2 = de == null ? "" : de.toString().trim();
-                for (String want : texts) {
-                    if (want.equals(s1) || want.equals(s2)) {
-                        if (clickNodeOrAncestor(n, what + " 按钮")) {
-                            return true;
-                        }
-                    }
-                }
-                for (int i = 0; i < n.getChildCount(); i++) {
-                    AccessibilityNodeInfo ch = n.getChild(i);
-                    if (ch != null) {
-                        q.add(ch);
-                    }
-                }
+            am.killBackgroundProcesses(this.pkg);
+            if (!"com.sdu.didi.psnger".equals(this.pkg)) {
+                am.killBackgroundProcesses("com.sdu.didi.psnger");
             }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
-
-    /** 点节点本身或最近的可点祖先，都没有就按节点矩形中心点一下。 */
-    private boolean clickNodeOrAncestor(AccessibilityNodeInfo n, String label) {
-        AccessibilityNodeInfo cur = n;
-        for (int i = 0; i < 6 && cur != null; i++) {
-            try {
-                if (cur.isClickable() && cur.performAction(16)) {
-                    return true;
-                }
-            } catch (Throwable ignored) {
-            }
-            cur = cur.getParent();
-        }
-        android.graphics.Rect r = new android.graphics.Rect();
-        n.getBoundsInScreen(r);
-        if (r.width() > 0 && r.height() > 0) {
-            tapPoint(r.centerX(), r.centerY(), label);
             return true;
+        } catch (Throwable ignored) {
+            return false;
         }
-        return false;
     }
 
     private void forceStage(int i, long j) {
@@ -4995,9 +4928,9 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
             sb.append(name).append("（").append(mode).append("）");
         }
-        // 2.1.425（用户口径）：链路最后一步固定显示「结束滴滴进程」，代表本轮到此完成
+        // 2.1.427（用户口径）：链路最后一步固定显示「返回桌面」，代表本轮到此完成
         if (sb.length() > 0) {
-            sb.append(" → 结束滴滴进程（完成）");
+            sb.append(" → 返回桌面（完成）");
         }
         return sb.toString();
     }
