@@ -803,23 +803,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return true;
     }
 
-    /**
-     * 2.1.319（用户口径）：重构「加油/充电」入口 —— 它不再有任何独立锚点，
-     * 唯一取坐标方式就是 OCR：本帧识别到「加油/充电」文字，就用这个真实坐标写进配置 home_fuel，
-     * 再按识别位置点击。写进配置的是「本帧真实坐标」，不是内置像素；本帧漏认就不点。
-     */
-    private boolean tapFuelEntryByOcr(ScreenOcr.Word w) {
-        if (w == null) {
-            return false;
-        }
-        int[] rs = realScreen();
-        CoordBook.putPx(this, A_HOME_FUEL, w.centerX(), w.centerY(), rs[0], rs[1], w.text);
-        Logger.log(this, "「加油/充电」入口：OCR 取真实坐标「" + w.text + "」@" + w.centerX() + "," + w.centerY()
-                + "（本机真实分辨率 " + rs[0] + "×" + rs[1] + "），已写入配置 home_fuel，按识别位置点");
-        markChainMode("加油/充电", "文字识别");
-        tapWord(w, "首页「加油/充电」");
-        return true;
-    }
 
     /**
      * 2.1.276（用户口径）：首页「加油/充电」按存档坐标点之前的就绪闸门。
@@ -1455,27 +1438,36 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private boolean energyRetapDone = false;
 
     private void flowNodeTapLive(String label, String[] names, int next, long now) {
-        // 2.1.406（用户口径·实测）：文字节点自己不可点，要点它最近的可点容器；
-        // 只取本帧控件树，不读配置、不写配置，节点不在就不点（等下一帧）。
-        int[] c = nodeTapCenterPreferClickable(names);
-        if (c == null) {
-            this.liveNodeX = 0;
-            this.liveNodeY = 0;
-            Logger.log(this, "控件树里还没有「" + label + "」节点（本页没到），这一帧不点，等下一帧");
+        // 2.1.429（用户口径·真机日志）：这一步彻底不走坐标点击 —— 在控件树里找到文字节点，
+        // 沿父链取它最近的可点容器，直接对这个容器下发 ACTION_CLICK（等于打开它自己的跳转），
+        // 全程不计算、不下发任何坐标手势。实测坐标点击在动态首页会落到别的卡片（745,1794 曾跳进「站点班车」页）。
+        this.lastFrameCacheOk = false;
+        this.stablePendFrames = 0;
+        Object[] hit = findTextContainerNode(names);
+        if (hit == null) {
+            Logger.log(this, "控件树里还没有「" + label + "」节点/可点容器（本页没到或没渲染完），这一帧不跳，等下一帧");
             this.nextDelay = 200L;
             return;
         }
-        // 2.1.399（用户口径）：不再等「两帧一致定格」——本帧读到节点中心就直接点（0 延迟）。
-        this.liveNodeX = 0;
-        this.liveNodeY = 0;
-        markChainMode(label, c[2] == 1 ? "节点文字（可点容器）" : "节点文字");
-        Logger.log(this, "「" + label + "」本帧取点 @" + c[0] + "," + c[1]
-                + (c[2] == 1 ? "（文字节点最近的可点容器中心）" : "（文字节点中心，没有可点容器）")
-                + " 直接点（本帧就点，不等两帧定格、不读配置坐标）");
+        android.view.accessibility.AccessibilityNodeInfo target = (android.view.accessibility.AccessibilityNodeInfo) hit[0];
+        String desc = (String) hit[1];
+        boolean ok;
+        try {
+            ok = target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+        } catch (Throwable t) {
+            ok = false;
+        }
+        if (!ok) {
+            Logger.log(this, "「" + label + "」的 " + desc + " ACTION_CLICK 没生效，这一步不做坐标点击，下一帧再跳");
+            this.nextDelay = 200L;
+            return;
+        }
+        markChainMode(label, "节点容器");
+        this.actedThisPass = true;
         long tapAt = System.currentTimeMillis();
-        tapPoint(c[0], c[1], "「" + label + "」（节点文字，本帧取点）");
+        Logger.log(this, "「" + label + "」直接对 " + desc + " 下发 ACTION_CLICK 完成跳转（不做坐标点击）");
         // 2.1.399（用户口径）：新能源选择页没有弹窗，这一步不跑弹窗 OCR、不做到达判定 ——
-        // 点完「加油/充电」立刻按配置坐标点「充电就是快」（0 延迟，同一次调用里就把第二下发出去）。
+        // 跳完「加油/充电」立刻按配置坐标点「充电就是快」（0 延迟，同一次调用里就把第二下发出去）。
         if (next == ST_CHARGE && chainEnergyChargeNow(tapAt)) {
             return;
         }
@@ -1483,25 +1475,25 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * 2.1.406（用户口径·真机实测）：链路里「按节点文字取点」的入口，文字节点本身常常 clickable=false
-     * （首页「加油/充电」是 TextView id=entrance_name，bounds [755,2195][921,2246]），
-     * 真正承接点击的是它的可点祖先（实测 address_wrapper [723,2060][953,2246]，点它中心 838,2153 一秒内进「选择能源类型」页）。
-     * 所以这里沿父链找最近的可点容器取 bounds 中心；没有可点容器、或容器框大到整屏（会点到别处）时退回文字节点中心。
-     * 返回 {x, y, 1=用的是可点容器 / 0=用的是文字节点自己}，找不到节点返回 null。全程只读本帧控件树。
+     * 2.1.429（用户口径·真机日志）：只找「节点文字 → 最近的可点容器」这个节点本身，交给调用方 ACTION_CLICK，
+     * 不再返回任何坐标。首页乱点（20:16 / 20:17 两次误进「站点班车」页）的根因是坐标点击：
+     * 文字节点中心与被点容器中心在动态首页上会落到别的卡片，手势发出去无法纠正；
+     * 改节点 ACTION_CLICK 是把跳转直接交给该容器自己的点击监听，坐标根本不参与。
+     * 返回 {目标节点, 打印用描述}；找不到返回 null。全程只读本帧控件树。
      */
-    private int[] nodeTapCenterPreferClickable(String[] names) {
+    private Object[] findTextContainerNode(String[] names) {
         int[] scr = realScreen();
-        int[] best = null;
+        android.view.accessibility.AccessibilityNodeInfo bestText = null;
         int bestY = -1;
         try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
+            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null) {
                 return null;
             }
-            java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<AccessibilityNodeInfo>();
+            java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
             stack.push(root);
             while (!stack.isEmpty()) {
-                AccessibilityNodeInfo n = stack.pop();
+                android.view.accessibility.AccessibilityNodeInfo n = stack.pop();
                 if (n == null) {
                     continue;
                 }
@@ -1515,55 +1507,58 @@ public class CheckinAccessibilityService extends AccessibilityService {
                         }
                     }
                 }
-                // 2.1.407：控件树里"有"不等于"这一帧看得见" —— 首页「加油/充电」宫格常被底部卡片盖住/滚出屏，
-                // 这时节点照样在树里，点了页面不动（实测 15 秒卡死）。只认本帧真正可见的节点。
+                // 2.1.407：控件树里"有"不等于"这一帧看得见" —— 只认本帧真正可见的节点。
                 if (hit && !n.isVisibleToUser()) {
-                    Logger.log(this, "控件树里有「" + t + "」但这一帧不可见（被盖住/滚出屏），不点，等下一帧");
+                    Logger.log(this, "控件树里有「" + t + "」但这一帧不可见（被盖住/滚出屏），不跳，等下一帧");
                     hit = false;
                 }
                 if (hit) {
-                    Rect r = new Rect();
+                    android.graphics.Rect r = new android.graphics.Rect();
                     n.getBoundsInScreen(r);
                     if (r.width() > 0 && r.height() > 0
                             && r.width() <= scr[0] * 0.92f && r.height() <= scr[1] * 0.22f) {
-                        int cx = r.centerX();
-                        int cy = r.centerY();
-                        int ux = cx;
-                        int uy = cy;
-                        int used = 0;
-                        AccessibilityNodeInfo p = n;
-                        for (int up = 0; up < 6 && p != null; up++) {
-                            if (p.isClickable()) {
-                                Rect pr = new Rect();
-                                p.getBoundsInScreen(pr);
-                                if (pr.width() > 0 && pr.height() > 0
-                                        && pr.width() <= scr[0] * 0.85f && pr.height() <= scr[1] * 0.45f
-                                        && pr.contains(cx, cy) && p.isVisibleToUser()) {
-                                    ux = pr.centerX();
-                                    uy = pr.centerY();
-                                    used = 1;
-                                }
-                                break;
-                            }
-                            p = p.getParent();
-                        }
-                        if (cy > bestY) {
-                            bestY = cy;
-                            best = new int[]{ux, uy, used};
+                        if (r.centerY() > bestY) {
+                            bestY = r.centerY();
+                            bestText = n;
                         }
                     }
                 }
                 for (int i = n.getChildCount() - 1; i >= 0; i--) {
-                    AccessibilityNodeInfo ch = n.getChild(i);
+                    android.view.accessibility.AccessibilityNodeInfo ch = n.getChild(i);
                     if (ch != null) {
                         stack.push(ch);
                     }
                 }
             }
         } catch (Throwable th) {
-            Logger.log(this, "取「可点容器」中心失败：" + th);
+            Logger.log(this, "取「节点容器」失败：" + th);
+            return null;
         }
-        return best;
+        if (bestText == null) {
+            return null;
+        }
+        android.graphics.Rect tr = new android.graphics.Rect();
+        bestText.getBoundsInScreen(tr);
+        int cx = tr.centerX();
+        int cy = tr.centerY();
+        android.view.accessibility.AccessibilityNodeInfo p = bestText;
+        for (int up = 0; up < 6 && p != null; up++) {
+            if (p.isClickable()) {
+                android.graphics.Rect pr = new android.graphics.Rect();
+                p.getBoundsInScreen(pr);
+                boolean usable = pr.width() > 0 && pr.height() > 0
+                        && pr.width() <= scr[0] * 0.85f && pr.height() <= scr[1] * 0.45f
+                        && pr.contains(cx, cy) && p.isVisibleToUser();
+                if (usable) {
+                    return new Object[]{p, (up == 0 ? "文字节点自身（可点）" : "节点容器（文字节点最近的可点容器）")
+                            + " [" + pr.left + "," + pr.top + "][" + pr.right + "," + pr.bottom + "]"};
+                }
+                break;
+            }
+            p = p.getParent();
+        }
+        return new Object[]{bestText, "文字节点自己（本帧没有可点容器） ["
+                + tr.left + "," + tr.top + "][" + tr.right + "," + tr.bottom + "]"};
     }
 
     /**
@@ -3206,26 +3201,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return null;
     }
 
-    /**
-     * 2.1.357（用户口径）：home_fuel 只可能是首页底部那个「加油／充电」入口，它的相对 Y 一定在 52%~93% 之间。
-     * 配置里存成顶部（<12% 高）的就是老版本把能源选择页标题「加油／充电」写进去了（540,141 = 首页「车主」页签），
-     * 这种脏坐标一律不认，直接当没有配置、用本帧 OCR 重新学一次正确的，避免每轮都点进「添加爱车」反复重跑。
-     */
-    private boolean homeFuelCfgValid() {
-        if (!CoordBook.has(this, A_HOME_FUEL)) {
-            return false;
-        }
-        int[] rs = realScreen();
-        int[] px = CoordBook.getPx(this, A_HOME_FUEL, rs[0], rs[1]);
-        if (px == null) {
-            return false;
-        }
-        if (px[1] < rs[1] * 0.12f) {
-            Logger.log(this, "配置里的 home_fuel 存在顶部标题带（@" + px[0] + "," + px[1] + "，相对Y " + (px[1] * 100 / rs[1]) + "%），是旧版误写进去的页面标题：作废，按本帧 OCR 重新学");
-            return false;
-        }
-        return true;
-    }
 
     private ScreenOcr.Word findHomeFuel(List<ScreenOcr.Word> list) {
         if (list == null || list.isEmpty() || !isTravelHomePage(list)) {
