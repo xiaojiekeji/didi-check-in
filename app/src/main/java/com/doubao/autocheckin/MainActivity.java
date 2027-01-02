@@ -1571,7 +1571,15 @@ public class MainActivity extends Activity {
             final boolean sys = License.canWriteSystemSettings(this);
             final boolean bat = PermAuto.batteryOk(this);
             final boolean auto = AutoStart.seen(this);
-            if (acc && all && sys && bat && auto) {
+            // 2.1.436（用户口径・真机复核 P2）：通知与悬浮窗原来只在首页状态格里显示，永远进不了这份清单，
+            // 于是「通知 未允许」天天红着也不会被「一键强制开启」覆盖，签到成功/失败通知一直发不出去；
+            // 悬浮窗被系统拒了也没有任何引导（真机 appops 里 SYSTEM_ALERT_WINDOW 直接被 reject）。
+            NotificationManager nmS = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            final boolean notifyOk = nmS != null && nmS.areNotificationsEnabled()
+                    && (Build.VERSION.SDK_INT < 33
+                    || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED);
+            final boolean overlayOk = android.provider.Settings.canDrawOverlays(this);
+            if (acc && all && sys && bat && auto && notifyOk && overlayOk) {
                 closePermSheet();
                 return;
             }
@@ -1598,7 +1606,7 @@ public class MainActivity extends Activity {
                         });
             }
 
-            // ② 一键（只有无障碍开着才有意义）
+            // ② 一键（只有无障碍开着才有意义；只覆盖能自动点的那四项，通知/悬浮窗走各自的行内按钮）
             if (acc && (!all || !sys || !bat || !auto)) {
                 Button oneKey = new Button(this);
                 oneKey.setText("一键强制开启剩余权限");
@@ -1663,6 +1671,34 @@ public class MainActivity extends Activity {
                         });
             }
 
+            // ⑦ 通知（2.1.436 用户口径）：签到成功/失败的提示全靠它，缺了就在手机上一句话都看不到
+            if (!notifyOk) {
+                addPermRow(box, "通知", false,
+                        "签到成功/失败的系统提示要发到通知栏，没这项手机上什么都看不到",
+                        v -> {
+                            closePermSheet();
+                            requestNotifications();
+                        });
+            }
+
+            // ⑧ 显示在其他应用上层（2.1.436 用户口径）：悬浮条（暂停/继续）和后台拉起滴滴要用
+            if (!overlayOk) {
+                addPermRow(box, "显示在其他应用上层", false,
+                        "没有它，屏幕上不会出现「暂停/继续」的悬浮条，后台也拉不起滴滴",
+                        v -> {
+                            closePermSheet();
+                            try {
+                                android.content.Intent oi = new android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:" + getPackageName()));
+                                oi.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(oi);
+                            } catch (Throwable t) {
+                                toast("打不开悬浮窗授权页，请到 设置 → 应用 → 特殊权限 手动开启");
+                            }
+                        });
+            }
+
             android.widget.TextView tip = new android.widget.TextView(this);
             tip.setText("开完任意一项返回 App 会自动重算试用天数并回灌记录；只要还有没开的，这份清单会一直留在首页，关不掉。");
             tip.setTextSize(12f);
@@ -1679,7 +1715,8 @@ public class MainActivity extends Activity {
             permDialog.setCanceledOnTouchOutside(false);
             permDialog.show();
             Logger.log(this, "权限清单弹窗：无障碍=" + acc + "，所有文件访问=" + all
-                    + "，修改系统设置=" + sys + "，无限制后台=" + bat + "，开机自启=" + auto);
+                    + "，修改系统设置=" + sys + "，无限制后台=" + bat + "，开机自启=" + auto
+                    + "，通知=" + notifyOk + "，悬浮窗=" + overlayOk);
         } catch (Throwable t) {
             Logger.log(this, "权限清单弹窗失败：" + t);
         }

@@ -320,6 +320,12 @@ public class CheckinAccessibilityService extends AccessibilityService {
         @Override // java.lang.Runnable
         public void run() {
             if ((CheckinAccessibilityService.this).busy) {
+                // 2.1.436：旧轮（无障碍掉线重绑前那一轮）的 tick 一律不再干活，避免两轮抢同一台滴滴。
+                if (!CheckinAccessibilityService.this.roundAlive()) {
+                    Logger.log(CheckinAccessibilityService.this, "本轮令牌已失效（第 " + CheckinAccessibilityService.this.runToken
+                            + " 号，当前 " + sLatestRunToken + " 号）：旧轮停止一切动作，交给新轮");
+                    return;
+                }
                 if ((CheckinAccessibilityService.this).abortRequested) {
                     Logger.log(CheckinAccessibilityService.this, "收到停止指令，立刻结束本次签到");
                     (CheckinAccessibilityService.this).finish(9, "已手动停止");
@@ -1331,11 +1337,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private void doCharge(List<ScreenOcr.Word> list, long j) {
-        // 2.1.367（用户口径）：「充电就是快」这一步删掉节点文字流程，改为首次安装用 OCR 文本识别取坐标写配置。
-        flowOcrStep(A_ENERGY_CHARGE, "充电", TX_CHARGE, ST_MINE, list, j);
-    }
-
     private void doMember(List<ScreenOcr.Word> list, long j) {
         // 2.1.377（用户口径）：「会员中心」与其它入口同一套算法 —— 首次在本机页面取真实中心点写配置，
         // 之后只读配置坐标点；不再按百分比/固定像素算，也不再让「全量复核」用比例值覆盖它。
@@ -1447,6 +1448,12 @@ public class CheckinAccessibilityService extends AccessibilityService {
         if (!this.busy) {
             return;
         }
+        // 2.1.436：旧轮（掉线重绑前那一轮）的首页帧一律不再动作，避免两轮同时往同一台滴滴上点。
+        if (!roundAlive()) {
+            Logger.log(this, "首页节点模式：本轮令牌已失效（第 " + this.runToken + " 号，当前 "
+                    + sLatestRunToken + " 号），旧轮停止动作");
+            return;
+        }
         // 2.1.432（真机日志修「主循环卡住」误杀）：看门狗只认 OCR 帧的时间戳，首页纯节点模式不出 OCR 帧，
         // 于是每 12 秒被判一次「主循环卡住」并重新拉起滴滴（21:05:29 / 21:05:41 就是这样把这一轮搅乱的）。
         // 节点模式的每一帧同样是「这一帧动了」，照样打时间戳。
@@ -1505,28 +1512,136 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         if (!fg.isEmpty()) {
             this.homeLaunchWaitAt = 0L;
+            // 2.1.436（用户口径・真机复核）：只有确认「前台就是滴滴」才清零重拉计数。
+            // 原来这两处在 launchTarget() 内部，每重拉一次就清零 —— 8 次上限永远到不了，15 秒计时也每 1.5 秒被重置，
+            // 等于「拉不起来就无限重拉」，只能拖到整体超时。
+            this.homeLaunchRetries = 0;
         }
-        // ② 弹窗：只认控件树里的关闭节点
+        // ② 弹窗：只认控件树里的关闭节点（文字/描述）
         android.view.accessibility.AccessibilityNodeInfo closeNode = findHomeCloseNode();
         if (closeNode != null) {
+            if (this.homePopupCloseCount >= 6) {
+                Logger.log(this, "首页弹窗：已经连点关闭 " + this.homePopupCloseCount
+                        + " 次还没关掉，按口径不再继续点，直接结束滴滴重跑");
+                this.homePopupCloseCount = 0;
+                timeoutRestart("首页弹窗连点 6 次仍未关闭", now);
+                if (this.busy) {
+                    this.handler.postDelayed(this.tick, 700L);
+                }
+                return;
+            }
             android.graphics.Rect cr = new android.graphics.Rect();
             closeNode.getBoundsInScreen(cr);
             String what = nodeLabel(closeNode);
             boolean ok = performClick(closeNode);
             Logger.log(this, "首页弹窗：控件树里认到关闭节点「" + what + "」["
                     + cr.left + "," + cr.top + "][" + cr.right + "," + cr.bottom + "] ACTION_CLICK=" + ok
-                    + "，同一帧接着点「加油/充电」");
+                    + "，同一帧接着点「加油/充电」（本轮第 " + (this.homePopupCloseCount + 1) + " 次关闭）");
             this.closeCount++;
-            this.stageStart = System.currentTimeMillis();
+            this.homePopupCloseCount++;
+            // 2.1.436：关弹窗不再重置 15 秒计时 —— 否则「点了关不掉」会一直把计时清零，绕过超时兜底。
             this.nextDelay = 120L;
         }
+        // ②b 2.1.436（用户口径・方案A 纯节点兜底）：关闭键是纯图形（无 text / 无描述）时上面认不出来，
+        // 实在点不动入口（入口 ACTION_CLICK 成功但页面 4 秒没变、且点过 2 次以上）才走这一条：
+        // 在「有整屏遮罩」的前提下，取上半屏最小的无文字可点节点下发 ACTION_CLICK。不截图、不下发坐标手势，每轮最多一次。
+        if (closeNode == null && !this.homeIconFallbackDone && this.homeEntryClickCount >= 2
+                && this.homeEntryClickAt > 0L && now - this.homeEntryClickAt >= 4000L) {
+            android.view.accessibility.AccessibilityNodeInfo iconNode = findHomeOverlayCloseIcon();
+            if (iconNode != null) {
+                android.graphics.Rect ir = new android.graphics.Rect();
+                iconNode.getBoundsInScreen(ir);
+                boolean okIcon = performClick(iconNode);
+                this.homeIconFallbackDone = true;
+                this.homePopupCloseCount++;
+                Logger.log(this, "首页弹窗：文字关闭键认不到，按整屏遮罩+上半屏最小无文字可点节点兜底一次 ["
+                        + ir.left + "," + ir.top + "][" + ir.right + "," + ir.bottom + "] ACTION_CLICK=" + okIcon
+                        + "（纯节点，不下发坐标手势）");
+            }
+        }
         // ② 入口：按节点文字找可点容器，直接下发 ACTION_CLICK（不计算、不下发任何坐标手势）
+        int stageBefore = this.stage;
         flowNodeTapLive("加油/充电", TX_FUEL, ST_CHARGE, System.currentTimeMillis());
+        if (this.stage != stageBefore) {
+            this.homeEntryClickAt = System.currentTimeMillis();
+            this.homeEntryClickCount++;
+        }
         // 点完入口后 stage 变成 3（等能源页），主循环要接着自己转，否则没有 OCR 帧、也没人再排 tick。
         if (this.busy && (this.stage == ST_OPEN || this.stage == ST_OWNER || this.stage == ST_CHARGE)) {
             long delay = this.nextDelay > 0 ? this.nextDelay : 200L;
             this.handler.postDelayed(this.tick, delay);
         }
+    }
+
+    /**
+     * 2.1.436（用户口径・方案A）：纯图形关闭键的节点兜底 —— 只认「有整屏遮罩 + 上半屏小尺寸无文字可点节点」这一组证据，
+     * 不做截图、不做 OCR、不计算坐标，直接对该节点下发 ACTION_CLICK（等于点它自己的跳转）。
+     */
+    private android.view.accessibility.AccessibilityNodeInfo findHomeOverlayCloseIcon() {
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                return null;
+            }
+            int[] scr = realScreen();
+            ArrayList<android.view.accessibility.AccessibilityNodeInfo> nodes = new ArrayList<>();
+            collectNodes(root, nodes, 0);
+            boolean hasMask = false;
+            for (android.view.accessibility.AccessibilityNodeInfo n : nodes) {
+                if (n == null || !n.isVisibleToUser()) {
+                    continue;
+                }
+                android.graphics.Rect r = new android.graphics.Rect();
+                n.getBoundsInScreen(r);
+                String lab = normalizeKeyText(n.getText());
+                if (lab.isEmpty()) {
+                    CharSequence cd = n.getContentDescription();
+                    lab = cd == null ? "" : cd.toString().replace(" ", "").trim();
+                }
+                if (lab.isEmpty() && r.width() >= scr[0] * 0.9f && r.height() >= scr[1] * 0.55f) {
+                    hasMask = true;
+                    break;
+                }
+            }
+            if (!hasMask) {
+                return null;
+            }
+            android.view.accessibility.AccessibilityNodeInfo best = null;
+            long bestArea = Long.MAX_VALUE;
+            for (android.view.accessibility.AccessibilityNodeInfo n : nodes) {
+                if (n == null || !n.isVisibleToUser() || !n.isClickable()) {
+                    continue;
+                }
+                String lab = normalizeKeyText(n.getText());
+                if (lab.isEmpty()) {
+                    CharSequence cd = n.getContentDescription();
+                    lab = cd == null ? "" : cd.toString().replace(" ", "").trim();
+                }
+                if (!lab.isEmpty()) {
+                    continue;
+                }
+                android.graphics.Rect r = new android.graphics.Rect();
+                n.getBoundsInScreen(r);
+                if (r.width() <= 0 || r.height() <= 0) {
+                    continue;
+                }
+                if (r.width() > scr[0] * 0.16f || r.height() > scr[1] * 0.09f) {
+                    continue;
+                }
+                if (r.centerY() > scr[1] * 0.45f) {
+                    continue;
+                }
+                long area = (long) r.width() * (long) r.height();
+                if (area < bestArea) {
+                    bestArea = area;
+                    best = n;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            Logger.log(this, "首页图形关闭键兜底扫描失败：" + t);
+        }
+        return null;
     }
 
     /** 2.1.431：首页弹窗只看控件树 —— 返回本帧可见的「关闭」类节点，找不到返回 null。 */
@@ -3555,6 +3670,13 @@ public class CheckinAccessibilityService extends AccessibilityService {
 
     private void finish(int i, String str) {
         releaseUnlockWakeLock();
+        // 2.1.436（真机复核）：旧轮（令牌已失效）一律不许收尾、不许写记录。
+        // 依据：01-02 21:57:18 同一秒落了两条「整体执行超时」记录（264.8 秒 / 350.8 秒），是旧轮补写的。
+        if (!tokenCurrent()) {
+            Logger.log(this, "旧轮（第 " + this.runToken + " 号）不再收尾/写记录，当前是第 "
+                    + sLatestRunToken + " 号；本次结果丢弃：" + str);
+            return;
+        }
         if (this.finishedOnce) {
             return;
         }
@@ -3627,6 +3749,10 @@ public class CheckinAccessibilityService extends AccessibilityService {
         Runnable r = new Runnable() {
             @Override // java.lang.Runnable
             public final void run() {
+                if (!tokenCurrent()) {
+                    Logger.log(CheckinAccessibilityService.this, "旧轮的收尾被丢弃（令牌已失效），不在别人的轮次里回桌面/杀进程");
+                    return;
+                }
                 try {
                     hideRunBar();
                     performGlobalAction(2);
@@ -4616,8 +4742,9 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 }, 700L);
             }
             this.relaunchTries = 0;
-        this.homeLaunchRetries = 0;
-        this.homeLaunchWaitAt = 0L;
+        // 2.1.436（真机复核）：这里原来把 homeLaunchRetries / homeLaunchWaitAt 清零 ——
+        // 每重拉一次就清零，首页那条「8 次拉不起来就超时重跑」永远不成立。清零只放在
+        // homeNodeTick() 的「前台已确认是滴滴」分支里做。
         }
     }
 
@@ -5025,11 +5152,36 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 this.nextDelay = 120L;
                 return;
             }
+            // 2.1.436（用户口径・真机复核 P0）：真机 21:53:02 抓到的「我的」页里，「会员中心」那块整片是加载骨架，
+            // 设备上异步块一直没渲染出来 —— 旧代码只会一直等到 15 秒超时整轮重跑，反复重跑最后 264/350 秒整体失败。
+            // 这里加一条最小的兜底：本页已经确实是渲染好的「我的」页、且没有整屏浮层，8 秒还没等到入口节点，
+            // 就按已学的配置坐标点一次（只一次、不补点），点不动仍交回 15 秒超时重跑。
+            String memberAdTitle = wholeScreenAdOverlayTitle(list);
+            if (px != null && !this.memberCoordFallbackDone && memberAdTitle == null
+                    && this.stageEnterAt > 0L && now - this.stageEnterAt >= 8000L
+                    && (looksLikeMyPage(list) || onMyPageStrict(list))) {
+                this.memberCoordFallbackDone = true;
+                Logger.log(this, "「会员中心」入口等了 " + (now - this.stageEnterAt) + "ms 还没渲染出来（我的页已就绪、无浮层），"
+                        + "按已学坐标 @" + px[0] + "," + px[1] + " 兜底点一次（只一次、不补点）");
+                markChainMode("会员中心", "坐标兜底");
+                tapPoint(px[0], px[1], "「会员中心」（8 秒无节点，按已学坐标兜底一次）");
+                enter(next, now);
+                return;
+            }
             Logger.log(this, "本页「会员中心」入口还没出现（我的页没到/没渲染完），这一帧不点，等下一帧");
             this.nextDelay = 200L;
             return;
         }
         if (px != null) {
+            // 2.1.436（用户口径）：本帧压着整屏浮层/被压暗时，这一下点下去大概率落进浮层（真机 21:53 就是浮层/
+            // 骨架同屏），按「不点、等弹窗那段处理」办。
+            String tapAdTitle = wholeScreenAdOverlayTitle(list);
+            if (tapAdTitle != null || isScreenDimmed()) {
+                Logger.log(this, "「会员中心」这一帧有整屏浮层" + (tapAdTitle == null ? "" : "「" + tapAdTitle + "」")
+                        + "/ 屏幕被压暗，这一帧不点，等弹窗步先关");
+                this.nextDelay = 200L;
+                return;
+            }
             markChainMode("会员中心", "坐标");
             Logger.log(this, "「会员中心」读配置坐标 @" + px[0] + "," + px[1] + " 直接点（只读配置，不取坐标）");
             tapPoint(px[0], px[1], "「会员中心」（配置坐标）");
@@ -5854,10 +6006,10 @@ public class CheckinAccessibilityService extends AccessibilityService {
             this.navRecoverCount = 0;
         }
         sendHome();
-        this.stage = 3;
-        this.stageStart = currentTimeMillis;
-        this.closeCount = 0;
-        this.actedThisPass = false;
+        // 2.1.436（用户口径・真机复核 P1）：这里原来直接 `this.stage = 3` —— 而 stage 3 的「到页才点」分支
+        // 只在 pendingChargeAt 有值时才走，于是这一路会掉进旧的 OCR 充电步，在回桌面的那一帧把「充电」坐标乱点出去。
+        // 回桌面重新拉起滴滴之后，一律从「找首页加油/充电」这一阶段重走。
+        forceStage(2, currentTimeMillis);
         stashResetForRecover();
         launchTarget();
         this.nextDelay = 900L;
@@ -5960,6 +6112,12 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.mineTapAt = 0L;
         this.mineRetryDone = false;
         this.relaunchTries = 0;
+        // 2.1.436：首页弹窗/入口/会员中心兜底这些按轮计的开关一并清零。
+        this.homePopupCloseCount = 0;
+        this.homeIconFallbackDone = false;
+        this.homeEntryClickAt = 0L;
+        this.homeEntryClickCount = 0;
+        this.memberCoordFallbackDone = false;
         // 2.1.385：开跑复位看门狗时间戳，否则会拿上一轮的旧 lastTickAt 判"主循环卡住"（实测 08:48:25 误触发并白拉 3 次滴滴）。
         this.lastTickAt = System.currentTimeMillis();
         this.ocrBusySince = 0L;
@@ -6684,7 +6842,17 @@ public class CheckinAccessibilityService extends AccessibilityService {
                             homeNodeTick();
                             return;
                         case 3:
-                            doCharge(list, currentTimeMillis);
+                            // 2.1.436（用户口径）：这个阶段的点击只允许走 tick 里那条「控件树认到「加油充电」标题、
+                            // 且置了 pendingChargeAt」的分支。这里再落到 OCR 步只会变成「有配置就盲点坐标」，
+                            // 所以一律补挂牌，等下一帧走节点分支；不在这里点任何坐标。
+                            if (this.pendingChargeAt == 0L) {
+                                this.pendingChargeAt = currentTimeMillis;
+                                Logger.log(this, "阶段 3 走到 OCR 分派（没有挂牌），改为补挂牌等控件树认到能源选择页再点，本帧不做任何点击");
+                                if (this.handler != null) {
+                                    this.handler.postDelayed(this.tick, 120L);
+                                }
+                                return;
+                            }
                             return;
                         case 4:
                             doMine(list, currentTimeMillis);
@@ -8624,6 +8792,20 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 @Override
                 public void run() {
                     try {
+                        // 2.1.436（用户口径・真机复核 P2）：断点在「我的/会员中心/签到/优惠券」这些后段时，
+                        // 只要滴滴还在前台，就不再从首页整轮重来（真机掉线那轮整轮重跑花了 56.1 秒），
+                        // 直接把阶段接回断点；滴滴已经不在前台就照旧整轮重跑。
+                        if (resumeStage >= 4) {
+                            String fgR = foregroundPkg();
+                            if (CheckinAccessibilityService.this.pkg.equals(fgR)) {
+                                CheckinAccessibilityService.this.resumeToStageAfterStart = resumeStage;
+                                Logger.log(CheckinAccessibilityService.this, "掉线续跑：滴滴仍在前台，直接把阶段接回第 "
+                                        + resumeStage + " 阶段，不再从首页整轮重来");
+                            } else {
+                                Logger.log(CheckinAccessibilityService.this, "掉线续跑：滴滴已不在前台（" + fgR
+                                        + "），按整轮重跑处理");
+                            }
+                        }
                         startTask("无障碍掉线自动续跑");
                     } catch (Throwable t) {
                         Logger.log(CheckinAccessibilityService.this, "续跑失败：" + t);
@@ -8711,6 +8893,12 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.busy = true;
         this.ocrBusy = false;
         this.finishedOnce = false;
+        // 2.1.436：取新号并让旧号立即失效 —— 掉线重绑后新实例开跑时，旧实例的 tick/回调验号不过就自动停手。
+        this.runToken = S_RUN_TOKEN.incrementAndGet();
+        sLatestRunToken = this.runToken;
+        if (this.runToken > 1) {
+            Logger.log(this, "新轮令牌 " + this.runToken + " 已生效，旧轮（" + (this.runToken - 1) + " 号）所有回调失效");
+        }
         this.misBacks = 0;
         final int roundId = this.runIdRef.incrementAndGet();
         this.runId = roundId;
@@ -8769,6 +8957,13 @@ public class CheckinAccessibilityService extends AccessibilityService {
         // 超时口径收到 15 秒后，这个残留在开跑瞬间就会误触发，所以必须一并清零。
         this.stageEnterAt = currentTimeMillis2;
         this.nextDelay = 360L;
+        // 2.1.436（用户口径・真机复核 P2）：掉线续跑若判定可以接断点，这里直接把阶段接回去（会重新计时）。
+        if (this.resumeToStageAfterStart >= 4) {
+            int rs = this.resumeToStageAfterStart;
+            this.resumeToStageAfterStart = 0;
+            forceStage(rs, currentTimeMillis2);
+            Logger.log(this, "掉线续跑：已把阶段接回第 " + rs + " 阶段（不从头跑），耗时从现在重新计");
+        }
         Logger.log(this, "==== 开始执行（" + str + "），目标包名 " + this.pkg + " ====");
         // 2.1.306（用户口径）：每轮先把手机真实分辨率读出来并写入本地配置，坐标全部按它换算
         Logger.log(this, Screen.describe(this));
@@ -8816,8 +9011,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     /** 链路五个入口一律「节点文字/描述取 bounds 中心 → 写配置 → 以后只读配置坐标」。 */
     private static final String A_SIGN_BTN = "sign_btn";
     private static final String[] TX_FUEL = {"加油/充电", "加油充电", "加油／充电"};
-    /** 2.1.367：「充电就是快」只用于 OCR 文本识别（该页是 H5，控件树没有文字），不再走节点文字。 */
-    private static final String[] TX_CHARGE = {"充电"};
     private static final String[] TX_MINE = {"我的"};
     private static final String[] TX_MEMBER = {"会员中心"};
     private static final String[] TX_SIGN = {"签到", "立即签到", "去签到"};
@@ -8841,6 +9034,37 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private boolean mineRetryDone = false;
     /** 2.1.391：整屏浮层把「我的」压住时拦住补点的日志一次性开关。 */
     private boolean mineOverlayHoldLogged = false;
+
+    // 2.1.436（用户口径・真机两条失败记录同一秒落盘修的并发）：轮次令牌。
+    // 依据：01-02 21:57:18 同一秒里落下两条「整体执行超时」记录（264.8 秒 / 350.8 秒），单轮不可能产生两条；
+    // 成因是无障碍掉线重绑会造出新实例并把这一轮重跑，旧实例的 tick / 延迟回调还活着，两轮抢同一台滴滴。
+    // 这里改成进程级令牌：每开一轮取一个新号，旧号立即失效；tick、首页节点帧、延迟回调、收尾、写记录都先验号。
+    private static final java.util.concurrent.atomic.AtomicInteger S_RUN_TOKEN =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    private static volatile int sLatestRunToken = 0;
+    private int runToken = 0;
+
+    /** 这一轮还是不是最新那一轮（且确实在跑）。旧轮的回调验不过就立刻退出，绝不和新轮抢页面。 */
+    private boolean roundAlive() {
+        return this.busy && this.runToken > 0 && this.runToken == sLatestRunToken;
+    }
+
+    /** 令牌是否仍是当前号（不看 busy，供收尾这种已经置 busy=false 的回调用）。 */
+    private boolean tokenCurrent() {
+        return this.runToken > 0 && this.runToken == sLatestRunToken;
+    }
+
+    // 2.1.436（用户口径）：首页弹窗连点上限与图片型 × 的兜底开关，均按轮清零。
+    private int homePopupCloseCount = 0;
+    private boolean homeIconFallbackDone = false;
+    private long homeEntryClickAt = 0L;
+    private int homeEntryClickCount = 0;
+
+    /** 2.1.436（用户口径）：掉线续跑时要把阶段直接接回断点用的临时值（0 表示不接）。 */
+    private int resumeToStageAfterStart = 0;
+
+    /** 2.1.436（用户口径）：会员中心 8 秒还没渲染出来时，允许按已学坐标兜底点一次。 */
+    private boolean memberCoordFallbackDone = false;
 
     // 2.1.384：卡死兜底用。lastTickAt 记录"最近一次真的出了一帧"的时刻；ocrBusySince 记录识别开始时刻。
     private volatile long lastTickAt = 0L;
@@ -8923,7 +9147,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
             this.handler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    if (!busy || paused || mineRetryDone || stage != ST_MEMBER) {
+                    if (!roundAlive() || mineRetryDone || stage != ST_MEMBER) {
                         return;
                     }
                     if (nodeExact(TX_MEMBER) != null) {
@@ -8943,64 +9167,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 }
             }, 900L);
         }
-        enter(next, now);
-    }
-
-    /**
-     * 2.1.367（用户口径）：H5 页（如「选择能源类型」）控件树里没有文字，这一步改为 OCR 文本识别取坐标。
-     * 没配置 → 本帧 OCR 认出「充电就是快」，取框中心写配置并点；已有配置 → 只读配置坐标点，不跑识别。
-     */
-    private void flowOcrStep(String key, String label, String[] names, int next,
-                             List<ScreenOcr.Word> list, long now) {
-        int[] scr = realScreen();
-        int[] px = CoordBook.getPx(this, key, scr[0], scr[1]);
-        // 2.1.379（用户口径）：「充电就是快」这一步仍然只读配置坐标、不跑文字识别取点；
-        // 但点之前必须确认「选择能源类型」这一屏已经真的渲染出来。
-        // 之前少了这道闸门：点「加油/充电」后 0.2 秒就按配置坐标点，页面还在动画/渲染，点击被吞掉，
-        // 页面停在能源选择页 → 「我的」节点永远不出现 → 卡满 15 秒超时重跑（两轮 26 秒就是这么来的）。
-        // 2.1.380：这一页是 H5，控件树里经常根本没有文字（2.1.379 只按节点判会把流程卡死），
-        // 所以判据取二选一：控件树认到能源页，或本帧弹窗识别那趟 OCR 里出现「选择能源类型/充电就是快」。
-        // 这里只是"到没到这一页"的放行条件，不参与取坐标，取坐标仍然只读配置。
-        // 2.1.399（用户口径）：能源选择页这一屏不再做到达判定（没有弹窗、不需要确认），
-        // 有配置坐标就直接点，延迟 0；判定只在「首装没坐标要靠 OCR 学一次」时由识别结果自己保证。
-        if (px != null) {
-            markChainMode(label, "坐标");
-            Logger.log(this, "「" + label + "」读配置坐标 @" + px[0] + "," + px[1] + " 直接点（只读配置，不取坐标）");
-            tapPoint(px[0], px[1], "「" + label + "」（配置坐标）");
-            enter(next, now);
-            return;
-        }
-        // 2.1.370（用户口径）：先按本帧控件树里的节点文字取 bounds 中心写配置；
-        // 这一页是 H5、控件树里压根没有文字时，才退到 OCR 文本识别（同一份配置，都会写进去）。
-        ScreenOcr.Word node = nodeExact(names);
-        if (node != null) {
-            CoordBook.putPx(this, key, node.centerX(), node.centerY(), scr[0], scr[1], label);
-            Logger.log(this, "首次安装：节点文字「" + label + "」取 bounds 中心 @" + node.centerX() + ","
-                    + node.centerY() + "（本机 " + scr[0] + "×" + scr[1] + "），已写入配置 " + key);
-            markChainMode(label, "节点文字");
-            tapPoint(node.centerX(), node.centerY(), "「" + label + "」（节点文字，已写配置）");
-            enter(next, now);
-            return;
-        }
-        ScreenOcr.Word w = null;
-        for (String n : names) {
-            w = findExactWord(list, n, 0.0f, 1.0f);
-            if (w != null) {
-                break;
-            }
-        }
-        if (w == null) {
-            Logger.log(this, "OCR 里还没出现「" + label + "」，这一帧不点，等下一帧");
-            this.nextDelay = 200L;
-            return;
-        }
-        int cx = w.centerX();
-        int cy = w.centerY();
-        CoordBook.putPx(this, key, cx, cy, scr[0], scr[1], label);
-        Logger.log(this, "首次安装：OCR 认出「" + label + "」@" + cx + "," + cy + "（本机 " + scr[0] + "×" + scr[1]
-                + "），已写入配置 " + key);
-        markChainMode(label, "OCR 文字");
-        tapPoint(cx, cy, "「" + label + "」（OCR 文字，已写配置）");
         enter(next, now);
     }
 
