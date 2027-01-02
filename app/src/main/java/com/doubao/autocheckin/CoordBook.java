@@ -185,7 +185,7 @@ public final class CoordBook {
 
     /**
      * 2.1.157（用户口径）：把本机已学的坐标镜像一份到 data 目录
-     * （/data/system/doubao-checkin 或应用私有 config），普通用户无 root 改不了。
+     * （/data/system/doubao-checkin 或应用私有 config），普通用户其它应用改不了。
      * 没有存储权限时静默跳过，绝不影响签到流程。
      */
     public static boolean mirror(Context c) {
@@ -245,7 +245,7 @@ public final class CoordBook {
             // 每学到一个锚点都会落一次盘，日志按 1/6/12/18 抽样打，别把日志刷满
             if (ok && (n == 1 || (n % 6 == 0 && n != lastMirrorCount))) {
                 lastMirrorCount = n;
-                Logger.log(c, "坐标配置已存档到 data 目录（无 root 不可改）："
+                Logger.log(c, "坐标配置已存档到 data 目录（其它应用改不了）："
                         + Pub.where(c) + "（本机 " + n + " 个锚点）");
             }
             return ok;

@@ -140,9 +140,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     public static long connectedAt() {
         return sConnectedAt;
     }
-    private int[] a11yConfirmPt;
-    private boolean a11yKeyOcrBusy;
-    private int a11yKeyOcrTries;
     private int a11yTypeFailCount;
     private boolean actedThisPass;
     private int activityBackCount;
@@ -153,11 +150,8 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private int chargeIdleWait;
     private int closeCount;
     private boolean finishedOnce;
-    private boolean forcedNoRootLogged;
     private Handler handler;
     private int homeTapCount;
-    private boolean keyguardBypassTried;
-    private boolean keyguardTemporarilyDisabled;
     private String[] kwCharge;
     private String[] kwCheckin;
     private String[] kwClose;
@@ -229,7 +223,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private String pendAnchor;
     private long pendAt;
     private int pendFromStage;
-    private int pinSubmitCount;
     private String pkg;
     private boolean popupCloseTried;
     private boolean recordBackTried;
@@ -261,7 +254,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private long signPageEnterAt;
     private int signTapCount;
     private int signUpExtra;
-    private boolean silentRootLogged;
     private boolean skipOnceLogged;
     private int stage;
     private long stageStart;
@@ -288,7 +280,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private static final String[] kwActivity = {"活动规则", "活动时间", "活动说明", "活动详情", "抽奖次数", "邀请好友", "立即参与", "参与活动", "分享给好友", "恭喜获得", "已获得奖励"};
     private static final String[] kwAdOverlayCta = {"立即赢取", "领取福利", "立即领取", "立即参与", "立即抢", "去参与", "领福利", "立即抽"};
     private static final String[] kwOverlay = {"领取后7天内有效", "充电好礼", "100元礼包", "认证得100元"};
-    private static final String[] SU_CANDIDATES = {"/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su", "/data/adb/ksu/bin/su", "/sbin/su", "/su/bin/su"};
     private volatile boolean abortRequested = false;
     private long nextDelay = 480;
     private String lastPageSig = "";
@@ -305,8 +296,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private int lastTapX = -1;
     private int lastTapY = -1;
     private String lastStartSource = "";
-    private int rootProbe = -1;
-    private String suPath = "";
     private String sourceLabel = "";
     private String lastShotPath = "";
     private String ocrError = "";
@@ -436,9 +425,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 this.wakeLock = newWakeLock;
                 newWakeLock.acquire(TASK_TIMEOUT_MS);
             }
-            if (!hasRoot()) {
-                showWakeScreen();
-            }
+            showWakeScreen();
             KeyguardManager keyguardManager = (KeyguardManager) getSystemService("keyguard");
             if (keyguardManager == null || !keyguardManager.isKeyguardLocked()) {
                 return;
@@ -982,17 +969,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         Logger.log(this, "锁屏控件树里没有「上滑解锁」节点");
         return false;
-    }
-
-    private void clickUnlockConfirm() {
-        AccessibilityNodeInfo rootInActiveWindow = getRootInActiveWindow();
-        AccessibilityNodeInfo findUnlockConfirm = rootInActiveWindow == null ? null : findUnlockConfirm(rootInActiveWindow);
-        if (findUnlockConfirm == null) {
-            return;
-        }
-        Logger.log(this, "点解锁确认键");
-        performClick(findUnlockConfirm);
-        sleepQuietly(250L);
     }
 
     private boolean closeSignPopup(List<ScreenOcr.Word> list) {
@@ -2189,16 +2165,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** PIN 需要的数字是否都已在学到的键盘坐标里。 */
-    private boolean hasAllPinDigits(String str) {
-        for (char c : str.toCharArray()) {
-            if (!this.a11yKeyPts.containsKey(Character.valueOf(c))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /** 2.1.169：把「这一帧 OCR 读到的数字键」单独抽出来，不碰历史坐标。 */
     private HashMap<Character, int[]> frameKeyPoints(java.util.List<ScreenOcr.Word> list, int[][] confirmOut) {
         HashMap<Character, int[]> map = new HashMap<>();
@@ -2248,9 +2214,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         if (pin == null || pin.isEmpty() || list == null || list.isEmpty()) {
             return false;
         }
-        if (this.a11yKeyOcrBusy) {
-            return false;
-        }
         int[][] holder = new int[1][];
         HashMap<Character, int[]> keys = frameKeyPoints(list, holder);
         for (char c : pin.toCharArray()) {
@@ -2275,8 +2238,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         if (waitKeyguardGone(5)) {
             this.a11yTypeFailCount = 0;
-            this.a11yKeyPts.clear();
-            this.a11yConfirmPt = null;
             this.lockFirstSeenAt = 0L;
             this.unlockTryCount = 0;
             releaseUnlockWakeLock();
@@ -2326,76 +2287,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         if (i == 3 || i == 2) {
             this.scrollChargeCount = 0;
-        }
-    }
-
-    /**
-     * 2.1.305（用户口径）：禁止 App 给手机开「不锁定屏幕」。
-     * 这里是最后一道闸：任何要执行的 root 命令里只要出现关闭锁屏的写法，一律拒绝执行并留日志。
-     */
-    private boolean isForbiddenShell(String cmd) {
-        if (cmd == null) {
-            return false;
-        }
-        String t = cmd.toLowerCase(java.util.Locale.US).replace(" ", "");
-        return t.contains("locksettingsset-disabledtrue")
-                || t.contains("locksettingsset-disabled1")
-                || t.contains("lock_settingsset-disabledtrue");
-    }
-
-    private String execRoot(String str) {
-        if (isForbiddenShell(str)) {
-            Logger.log(this, "已拦截：禁止执行会关闭手机锁屏的命令「" + str + "」（用户口径：不允许自动开启不锁定屏幕）");
-            return null;
-        }
-        if (!hasRoot()) {
-            return null;
-        }
-        try {
-            java.lang.Process start = new ProcessBuilder(this.suPath, "-c", str).redirectErrorStream(true).start();
-            BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(start.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            while (true) {
-                String readLine = bufferedReader.readLine();
-                if (readLine == null) {
-                    break;
-                }
-                sb.append(readLine).append('\n');
-            }
-            int waitFor = start.waitFor();
-            Logger.log(this, "root 执行「" + str + "」退出码 " + waitFor + " 输出 " + sb.toString().trim());
-            if (waitFor == 0) {
-                return sb.toString();
-            }
-            return null;
-        } catch (Throwable th) {
-            Logger.log(this, "root 执行「" + str + "」失败：" + th);
-            return null;
-        }
-    }
-
-    private String execRootQuiet(String str) {
-        if (isForbiddenShell(str)) {
-            Logger.log(this, "已拦截：禁止执行会关闭手机锁屏的命令「" + str + "」（用户口径：不允许自动开启不锁定屏幕）");
-            return null;
-        }
-        if (!hasRoot()) {
-            return null;
-        }
-        try {
-            java.lang.Process start = new ProcessBuilder(this.suPath, "-c", str).redirectErrorStream(true).start();
-            BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(start.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            while (true) {
-                String readLine = bufferedReader.readLine();
-                if (readLine == null) {
-                    start.waitFor();
-                    return sb.toString();
-                }
-                sb.append(readLine).append('\n');
-            }
-        } catch (Throwable th) {
-            return null;
         }
     }
 
@@ -3551,7 +3442,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         } else {
             hideRunBar();
         }
-        restoreKeyguardIfDisabled();
         Handler handler2 = this.handler;
         if (handler2 != null) {
             handler2.removeCallbacks(this.tick);
@@ -3615,15 +3505,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         } catch (Throwable th) {
             return "";
         }
-    }
-
-    private String fpDump() {
-        String execRootQuiet = execRootQuiet("dumpsys fingerprint 2>/dev/null | head -3");
-        if (execRootQuiet == null) {
-            return "读不到";
-        }
-        String trim = execRootQuiet.replace('\n', ' ').trim();
-        return trim.length() > 160 ? trim.substring(0, 160) : trim;
     }
 
     public static CheckinAccessibilityService getInstance() {
@@ -3713,60 +3594,11 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     private void hardenKeepAlive() {
-        if (!hasRoot()) {
-            Logger.log(this, "无 root：跳过保活加固（只靠前台服务 + 闹钟 + 心跳）");
-            return;
-        }
-        try {
-            int myPid = Process.myPid();
-            execRoot("cmd deviceidle whitelist +com.doubao.autocheckin");
-            execRoot("am set-standby-bucket com.doubao.autocheckin active");
-            execRoot("am set-inactive com.doubao.autocheckin false");
-            execRoot("appops set com.doubao.autocheckin RUN_IN_BACKGROUND allow");
-            execRoot("appops set com.doubao.autocheckin RUN_ANY_IN_BACKGROUND allow");
-            execRoot("appops set com.doubao.autocheckin WAKE_LOCK allow");
-            execRoot("echo -1000 > /proc/" + myPid + "/oom_score_adj");
-            Logger.log(this, "保活加固：电池白名单 + 活跃桶 + 禁止冻结 + oom_score_adj=-1000（pid " + myPid + "）");
-        } catch (Throwable th) {
-            Logger.log(this, "保活加固失败：" + th);
-        }
+        Logger.log(this, "保活：只靠前台服务 + 闹钟 + 心跳（软件不使用 root）");
     }
 
     private boolean hasDigitKeys() {
         return keyNode('1') != null;
-    }
-
-    private boolean hasRoot() {
-        if (!Config.silentRoot(this)) {
-            if (!this.silentRootLogged) {
-                this.silentRootLogged = true;
-                Logger.log(this, "未开启「静默 root」：全程不使用 root（不影响无 root 运行）");
-            }
-            return false;
-        }
-        if (Config.forceNoRoot(this)) {
-            if (!this.forcedNoRootLogged) {
-                this.forcedNoRootLogged = true;
-                Logger.log(this, "调试开关：强制按「无 root 手机」运行，跳过所有 root 命令");
-            }
-            return false;
-        }
-        int i = this.rootProbe;
-        if (i >= 0) {
-            return i == 1;
-        }
-        Logger.log(this, "正在请求 root 授权，如果手机上弹出「超级用户」请求请点【允许】并勾选记住");
-        for (String str : SU_CANDIDATES) {
-            if (probeSu(str)) {
-                this.rootProbe = 1;
-                this.suPath = str;
-                Logger.log(this, "root 探测：可用（" + str + "）");
-                return true;
-            }
-        }
-        this.rootProbe = 0;
-        Logger.log(this, "root 探测：不可用（已试过 " + SU_CANDIDATES.length + " 个绝对路径，请在 KernelSU/Magisk 里给本 App 授权）");
-        return false;
     }
 
     private boolean hasSignCardWords(List<ScreenOcr.Word> list) {
@@ -3781,15 +3613,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
         }
         return false;
-    }
-
-    private void healKeyguardIfLeftDisabled() {
-        String execRootQuiet;
-        if (this.keyguardTemporarilyDisabled || !hasRoot() || (execRootQuiet = execRootQuiet("locksettings get-disabled")) == null || !execRootQuiet.trim().toLowerCase().contains("true")) {
-            return;
-        }
-        execRootQuiet("locksettings set-disabled false --user 0");
-        Logger.log(this, "发现上次遗留的「锁屏已关闭」状态，已复原（凭据与指纹未改动）");
     }
 
     private void hideRunBar() {
@@ -4126,28 +3949,20 @@ public class CheckinAccessibilityService extends AccessibilityService {
             String str = this.pkg;
             String targetPackage = (str == null || str.isEmpty()) ? Config.targetPackage(this) : this.pkg;
             if (targetPackage != null && !targetPackage.isEmpty()) {
-                if (!hasRoot()) {
-                    // 2.1.166（用户口径）：开跑前先把滴滴结束掉。无 root 做不到 force-stop，
-                    // 就压到后台再用 killBackgroundProcesses 清掉它的后台进程，然后重新拉起首页。
-                    try {
-                        performGlobalAction(GLOBAL_ACTION_HOME);
-                        sleepQuietly(350L);
-                        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-                        if (am != null) {
-                            am.killBackgroundProcesses(targetPackage);
-                        }
-                        Logger.log(this, "无 root：已把 " + targetPackage + " 压到后台并清掉后台进程，稍后重新拉起");
-                        sleepQuietly(400L);
-                    } catch (Throwable t) {
-                        Logger.log(this, "无 root 结束目标后台进程失败：" + t);
+                // 2.1.166（用户口径）：开跑前先把滴滴结束掉。不使用 root 时做不到 force-stop，
+                // 就压到后台再用 killBackgroundProcesses 清掉它的后台进程，然后重新拉起首页。
+                try {
+                    performGlobalAction(GLOBAL_ACTION_HOME);
+                    sleepQuietly(350L);
+                    ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                    if (am != null) {
+                        am.killBackgroundProcesses(targetPackage);
                     }
-                    return;
+                    Logger.log(this, "已把 " + targetPackage + " 压到后台并清掉后台进程，稍后重新拉起");
+                    sleepQuietly(400L);
+                } catch (Throwable t) {
+                    Logger.log(this, "结束目标后台进程失败：" + t);
                 }
-                String execRoot = execRoot("am force-stop " + targetPackage);
-                Logger.log(this, "开跑前已结束目标 App 进程：" + targetPackage + (execRoot == null ? "" : "（" + execRoot.trim() + "）"));
-                String execRoot2 = execRoot("settings put system accelerometer_rotation 0;settings get system accelerometer_rotation");
-                Logger.log(this, "开跑前自动旋转已关闭(root)：" + (execRoot2 == null ? "null" : execRoot2.trim()));
-                sleepQuietly(700L);
             }
         } catch (Throwable th) {
             Logger.log(this, "开跑前结束目标进程失败：" + th);
@@ -4167,10 +3982,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         } else {
             this.ocrBusy = false;
         }
-    }
-
-    private void handleCaptureScreenForCoupon41(ShotCallback shotCallback) {
-        startShot(shotCallback);
     }
 
     private void handleDetectCycleDay8(Bitmap bitmap, List list, String str) {
@@ -4295,11 +4106,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     private void handleOnServiceConnected1() {
-        if (hasRoot()) {
-            Logger.log(this, "root 已授权：早晨锁屏时用 root 注入按键解锁");
-        } else {
-            Logger.log(this, "未使用 root（设置页「静默 root」未开启）：早晨靠无障碍点键盘，锁屏密码解锁可能失败，需要 root 请在 root 管理器授权后再打开该开关");
-        }
+        Logger.log(this, "无障碍模式：全程不使用 root，锁屏靠无障碍节点与逐帧 OCR 输入密码解锁");
     }
 
     private void handleOnWords5(List list) {
@@ -4373,25 +4180,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         } else {
             this.energyOcrBusy = false;
             Logger.log(this, "能源选择页复识别拿不到截图：" + str);
-        }
-    }
-
-    private void handleRequestKeypadOcr38(List list, String str) {
-        this.a11yKeyOcrBusy = false;
-        learnKeypadPoints(list);
-    }
-
-    private void handleRequestKeypadOcr39(Bitmap bitmap, String str) {
-        if (bitmap != null) {
-            ScreenOcr.recognize(bitmap, new ScreenOcr.Callback() {
-                @Override // com.doubao.autocheckin.ScreenOcr.Callback
-                public final void onDone(List list, String str2) {
-                    (CheckinAccessibilityService.this).handleRequestKeypadOcr38(list, str2);
-                }
-            });
-        } else {
-            this.a11yKeyOcrBusy = false;
-            Logger.log(this, "锁屏键盘识别拿不到截图：" + str);
         }
     }
 
@@ -4556,23 +4344,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
 
     private void launchTarget() {
         try {
-            if (!hasRoot()) {
-                launchTargetNoRoot();
-                return;
-            }
-            String execRoot = execRoot("monkey -p " + this.pkg + " -c android.intent.category.LAUNCHER 1");
-            if (execRoot != null && execRoot.contains("Events injected")) {
-                Logger.log(this, "root monkey 拉起目标 App 成功");
-                return;
-            }
-            Logger.log(this, "root monkey 拉起失败，回退 startActivity：" + (execRoot == null ? "null" : execRoot.trim()));
-            Intent launchIntentForPackage2 = getPackageManager().getLaunchIntentForPackage(this.pkg);
-            if (launchIntentForPackage2 == null) {
-                Logger.log(this, "未找到目标 App：" + this.pkg);
-            } else {
-                launchIntentForPackage2.addFlags(270565376);
-                startActivity(launchIntentForPackage2);
-            }
+            launchTargetNoRoot();
         } catch (Exception e) {
             Logger.log(this, "启动 App 失败：" + e);
         }
@@ -4615,7 +4387,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 Logger.log(this, "Launcher intent 拉起失败：" + t2);
             }
         }
-        Logger.log(this, "无 root：第 " + this.relaunchTries + " 次拉起 " + this.pkg + "（"
+        Logger.log(this, "无障碍模式：第 " + this.relaunchTries + " 次拉起 " + this.pkg + "（"
                 + (cn == null ? "包名 intent" : "显式组件 " + cn.flattenToShortString()) + "，清任务栈，避免恢复上次深层页）");
         if (this.relaunchTries >= 3) {
             Logger.log(this, "拉起滴滴已连续 " + this.relaunchTries + " 次，先把我方界面顶到前台再拉一次");
@@ -4644,7 +4416,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
                                     l2.addFlags(270565376);
                                     startActivity(l2);
                                 }
-                                Logger.log(CheckinAccessibilityService.this, "无 root：我方界面置顶后再拉起了一次 " + CheckinAccessibilityService.this.pkg);
+                                Logger.log(CheckinAccessibilityService.this, "无障碍模式：我方界面置顶后再拉起了一次 " + CheckinAccessibilityService.this.pkg);
                             }
                         } catch (Throwable ignored) {
                         }
@@ -4653,54 +4425,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
             this.relaunchTries = 0;
         }
-    }
-
-    private void learnKeypadPoints(List<ScreenOcr.Word> list) {
-        if (list == null || list.isEmpty()) {
-            Logger.log(this, "锁屏键盘识别：这一帧没有文字");
-            return;
-        }
-        int i = realScreen()[1];
-        HashMap hashMap = new HashMap();
-        int[] iArr = null;
-        for (ScreenOcr.Word word : list) {
-            if (word != null && word.text != null) {
-                char digit = digitOfKeyText(word.text);
-                if (digit != 0) {
-                    if (word.centerY() > i * 0.42f && word.height() < i * 0.1f && !hashMap.containsKey(Character.valueOf(digit))) {
-                        hashMap.put(Character.valueOf(digit), new int[]{word.centerX(), word.centerY()});
-                    }
-                } else if (iArr == null && word.centerY() > i * 0.5f && (normalizeKeyText(word.text).contains("确定") || normalizeKeyText(word.text).contains("确认") || normalizeKeyText(word.text).contains("解锁") || normalizeKeyText(word.text).equals("完成") || normalizeKeyText(word.text).equalsIgnoreCase("ok"))) {
-                    iArr = new int[]{word.centerX(), word.centerY()};
-                }
-            }
-        }
-        if (hashMap.size() >= 4) {
-            // 2.1.168：原来是「整帧至少 6 个数字键才采信、并且覆盖旧值」，锁屏动画里常常只露 4~5 个，
-            // 于是一帧都学不到、反复空跑。改成合并：见过的键留着，新帧读到的更新。
-            this.a11yKeyPts.putAll(hashMap);
-            if (iArr != null) {
-                this.a11yConfirmPt = iArr;
-            }
-            Logger.log(this, "锁屏键盘已学 " + this.a11yKeyPts.size() + " 个数字键坐标（本帧 " + hashMap.size() + " 个）" + (this.a11yConfirmPt == null ? "（没找到确认键）" : "，确认键 @" + this.a11yConfirmPt[0] + "," + this.a11yConfirmPt[1]));
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        Iterator<ScreenOcr.Word> it = list.iterator();
-        while (true) {
-            if (!it.hasNext()) {
-                break;
-            }
-            ScreenOcr.Word next = it.next();
-            if (next != null && next.text != null) {
-                if (sb.length() > 160) {
-                    sb.append("…");
-                    break;
-                }
-                sb.append('[').append(next.text.replace("\n", " ")).append('@').append(next.centerY()).append(']');
-            }
-        }
-        Logger.log(this, "锁屏键盘识别：这一帧 " + list.size() + " 个词，只学到 " + hashMap.size() + " 个数字键，先不采信；词=" + ((Object) sb));
     }
 
     private void learnSignRowCoords(List<ScreenOcr.Word> list, int[] iArr) {
@@ -5909,35 +5633,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    private boolean probeSu(String str) {
-        try {
-            if (!new File(str).exists()) {
-                return false;
-            }
-            java.lang.Process start = new ProcessBuilder(str, "-c", "id").redirectErrorStream(true).start();
-            if (!start.waitFor(2500L, TimeUnit.MILLISECONDS)) {
-                start.destroy();
-                Logger.log(this, "「" + str + " -c id」2.5 秒没返回（可能在等授权弹窗）");
-                return false;
-            }
-            BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(start.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            while (true) {
-                String readLine = bufferedReader.readLine();
-                if (readLine == null) {
-                    break;
-                }
-                sb.append(readLine).append(' ');
-            }
-            String sb2 = sb.toString();
-            Logger.log(this, "「" + str + "」输出：" + sb2.trim());
-            return start.exitValue() == 0 && sb2.contains("uid=0");
-        } catch (Throwable th) {
-            return false;
-        }
-    }
-
-
     /**
      * 2.1.306（用户口径）：只读手机真实分辨率，App 内不内置任何分辨率。
      * 取尺寸、读缓存、兜底顺序全部在 {@link Screen} 里（getRealSize → getRealMetrics → metrics）。
@@ -5955,9 +5650,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.lastNavRecoverAt = currentTimeMillis;
         this.navRecoverCount++;
         Logger.log(this, "前台被导航应用占用（" + str + "，多半是误点了充电站的定位/导航箭头），第 " + this.navRecoverCount + " 次退出");
-        if (hasRoot() && !str.startsWith("导航")) {
-            execRoot("am force-stop " + str);
-        }
         // 2.1.273：被别的 App 抢前台不再用返回键逐级退，直接回桌面重新拉起滴滴。
         if (this.navRecoverCount >= 3) {
             Logger.log(this, "连续 3 次被导航抢走，回桌面重新拉起滴滴");
@@ -5994,38 +5686,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
 
-    private void captureScreenForCoupon(final ShotCallback shotCallback) {
-        if (Build.VERSION.SDK_INT < 30) {
-            shotCallback.onShot(null, "系统低于 Android 11，无截图权限");
-            return;
-        }
-        long currentTimeMillis = 600 - (System.currentTimeMillis() - this.lastShotAt);
-        if (currentTimeMillis > 0) {
-            this.handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleCaptureScreenForCoupon41(shotCallback);
-                }
-            }, currentTimeMillis);
-        } else {
-            startShot(shotCallback);
-        }
-    }
-
-    private void requestKeypadOcr() {
-        if (this.a11yKeyOcrBusy) {
-            return;
-        }
-        this.a11yKeyOcrBusy = true;
-        this.a11yKeyOcrTries++;
-        captureScreenForCoupon(new ShotCallback() {
-            @Override // com.doubao.autocheckin.CheckinAccessibilityService.ShotCallback
-            public final void onShot(Bitmap bitmap, String str) {
-                (CheckinAccessibilityService.this).handleRequestKeypadOcr39(bitmap, str);
-            }
-        });
-    }
-
     private void restartByMisTap(String str, long j) {
         // 2.1.324（用户口径）：误触与超时同一口径 —— 结束滴滴进程、重新开始签到流程，不设次数上限，不再「收工」。
         this.misTapRestarts++;
@@ -6048,21 +5708,18 @@ public class CheckinAccessibilityService extends AccessibilityService {
 
     /** 结束滴滴进程、清掉本轮状态、重新拉起（超时/误触共用；这里不做任何 finish）。 */
     private void killDidiAndRelaunch() {
-        if (hasRoot()) {
-            String execRoot = execRoot("am force-stop " + this.pkg);
-            Logger.log(this, "已用 root 结束滴滴进程" + ((execRoot == null || execRoot.trim().isEmpty()) ? "" : "：" + execRoot.trim()));
-        } else {
+        {
             sendHome();
             try {
                 Object systemService = getSystemService("activity");
                 if (systemService instanceof ActivityManager) {
                     ((ActivityManager) systemService).killBackgroundProcesses(this.pkg);
-                    Logger.log(this, "无 root：已把滴滴压到后台并清掉它的后台进程");
+                    Logger.log(this, "无障碍模式：已把滴滴压到后台并清掉它的后台进程");
                 } else {
-                    Logger.log(this, "无 root：已把滴滴压到后台（拿不到 ActivityManager，跳过清进程）");
+                    Logger.log(this, "无障碍模式：已把滴滴压到后台（拿不到 ActivityManager，跳过清进程）");
                 }
             } catch (Throwable th) {
-                Logger.log(this, "无 root：清后台进程失败（" + th.getClass().getSimpleName() + "），只压后台");
+                Logger.log(this, "无障碍模式：清后台进程失败（" + th.getClass().getSimpleName() + "），只压后台");
             }
         }
         resetRoundProgress();
@@ -6116,15 +5773,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.energyRetapDone = false;
         this.backDeniedCount = 0;
         this.backAllowedForMemberCenter = false;
-    }
-
-    private void restoreKeyguardIfDisabled() {
-        if (this.keyguardTemporarilyDisabled) {
-            this.keyguardTemporarilyDisabled = false;
-            execRootQuiet("locksettings set-disabled false --user 0");
-            String execRootQuiet = execRootQuiet("locksettings get-disabled");
-            Logger.log(this, "锁屏已恢复启用（get-disabled=" + (execRootQuiet == null ? "读不到" : execRootQuiet.trim()) + "）");
-        }
     }
 
     private Rect roiFor(int stage) {
@@ -6328,9 +5976,9 @@ public class CheckinAccessibilityService extends AccessibilityService {
             Intent intent = new Intent(this, (Class<?>) WakeActivity.class);
             intent.addFlags(872415232);
             startActivity(intent);
-            Logger.log(this, "无 root：已拉起点亮/解锁界面");
+            Logger.log(this, "无障碍模式：已拉起点亮/解锁界面");
         } catch (Throwable th) {
-            Logger.log(this, "无 root：拉起点亮/解锁界面失败 " + th);
+            Logger.log(this, "无障碍模式：拉起点亮/解锁界面失败 " + th);
         }
     }
 
@@ -6445,10 +6093,18 @@ public class CheckinAccessibilityService extends AccessibilityService {
                         Thread.sleep(1000L);
                         if (System.currentTimeMillis() - (CheckinAccessibilityService.this).lastRotGuardAt > 10000) {
                             CheckinAccessibilityService.this.lastRotGuardAt = System.currentTimeMillis();
-                            String rotNow = (CheckinAccessibilityService.this).execRootQuiet("settings get system accelerometer_rotation");
-                            if (rotNow != null && !"0".equals(rotNow.trim())) {
-                                (CheckinAccessibilityService.this).execRoot("settings put system accelerometer_rotation 0");
-                                Logger.log(CheckinAccessibilityService.this, "运行期间发现自动旋转被打开(rot=" + rotNow.trim() + ")，已强制关闭");
+                            // 用户口径：软件不使用 root，自动旋转改用「修改系统设置」权限直接写回
+                            try {
+                                int rotNow = android.provider.Settings.System.getInt(
+                                        CheckinAccessibilityService.this.getContentResolver(),
+                                        android.provider.Settings.System.ACCELEROMETER_ROTATION, 0);
+                                if (rotNow != 0 && android.provider.Settings.System.canWrite(CheckinAccessibilityService.this)) {
+                                    android.provider.Settings.System.putInt(
+                                            CheckinAccessibilityService.this.getContentResolver(),
+                                            android.provider.Settings.System.ACCELEROMETER_ROTATION, 0);
+                                    Logger.log(CheckinAccessibilityService.this, "运行期间发现自动旋转被打开(rot=" + rotNow + ")，已关闭");
+                                }
+                            } catch (Throwable ignored) {
                             }
                         }
                         // 2.1.384（实测 bug）：这台 vivo 上出现过进「会员中心」后整整 87 秒没有任何新帧
@@ -6536,7 +6192,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         int[] findCloseGlyph;
         int i2;
         ScreenOcr.Word findExactWord;
-        String execRoot;
         this.frameWords.clear();
         if (list != null) {
             this.frameWords.addAll(list);
@@ -6598,9 +6253,9 @@ public class CheckinAccessibilityService extends AccessibilityService {
             if (i3 < 5) {
                 int i4 = i3 + 1;
                 this.blackFrameRetry = i4;
-                if (i4 >= 2 && (execRoot = execRoot("dumpsys power | grep mWakefulness=")) != null && execRoot.contains("Dozing")) {
-                    execRoot("input keyevent 224");
-                    Logger.log(this, "屏幕处于 Dozing，已用 root 唤醒一次");
+                if (i4 >= 2 && isDozing()) {
+                    showWakeScreen();
+                    Logger.log(this, "屏幕处于 Dozing，已点亮一次");
                     sleepQuietly(350L);
                 }
                 // 2.1.169：不再往黑屏上「触摸点亮」——这台机器触摸点亮会掉进系统「口袋防误触」页，
@@ -6652,7 +6307,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 tryUnlockKeyguard();
                 // 2.1.177：唤醒界面（setTurnScreenOn + showWhenLocked）解除锁屏要 300~800ms 才落地，
                 // 原来这里立刻复查、一发现还锁着就判「解锁失败」，把明明已经解开的一轮否掉。
-                // 改成先给 1.5 秒宽限再看，宽限内解开就正常继续（实测 809 无 root 就是这样解开的）。
+                // 改成先给 1.5 秒宽限再看，宽限内解开就正常继续（实测 809 就是这样解开的）。
                 if (waitKeyguardGone(5)) {
                     Logger.log(this, "锁屏已解开（第 " + tryNo + " 次尝试），继续签到");
                     this.lockFirstSeenAt = 0L;
@@ -6662,7 +6317,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 } else {
                     Notifier.notify(this, 4, "需要解锁手机", "自动签到现在被锁屏挡住了，请解锁手机，解锁后会自动继续。");
                     Logger.log(this, "自动解锁第 " + tryNo + " 次还没解开，继续重试");
-                    // 2.1.177：不再断言「无 root 解不开」。809 上无 root 实测可以解开，
+                    // 2.1.177：不再断言「解不开」。809 上实测可以解开，
                     // 所以这里只按次数兜底（10 次 / 45 秒预算），到点才带原因结束，避免空转。
                     if (this.unlockTryCount >= 10) {
                         Logger.log(this, "锁屏连续 10 次仍未解开，结束本轮，交给 5 分钟后的重试");
@@ -6865,14 +6520,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
             performClick(findUnlockConfirm);
             sleepQuietly(650L);
         } else {
-            if (this.a11yConfirmPt == null) {
-                sleepQuietly(500L);
-                return;
-            }
-            Logger.log(this, "点解锁确认键 @" + this.a11yConfirmPt[0] + "," + this.a11yConfirmPt[1]);
-            int[] iArr = this.a11yConfirmPt;
-            tap(iArr[0], iArr[1]);
-            sleepQuietly(650L);
+            sleepQuietly(500L);
         }
     }
 
@@ -8393,51 +8041,14 @@ public class CheckinAccessibilityService extends AccessibilityService {
             Logger.log(this, "未设置锁屏密码，跳过自动解锁");
             return;
         }
-        if (!hasRoot()) {
-            Logger.log(this, "无 root：用无障碍在锁屏上输入密码解锁（密码 " + maskPin(pin) + "）");
-            showWakeScreen();
-            sleepQuietly(350L);
-            if (unlockByA11y(pin)) {
-                Logger.log(this, "无障碍解锁成功，继续签到");
-                return;
-            } else {
-                Logger.log(this, "无 root：本轮还没解开锁屏，下一次 tick 继续试");
-                return;
-            }
+        Logger.log(this, "用无障碍在锁屏上输入密码解锁（密码 " + maskPin(pin) + "）");
+        showWakeScreen();
+        sleepQuietly(350L);
+        if (unlockByA11y(pin)) {
+            Logger.log(this, "无障碍解锁成功，继续签到");
+        } else {
+            Logger.log(this, "本轮还没解开锁屏，下一次 tick 继续试");
         }
-        Logger.log(this, "锁屏窗口包名：" + foregroundPkg());
-        if (hasRoot() && unlockByRoot(pin)) {
-            Logger.log(this, "root 注入解锁成功，继续签到");
-            return;
-        }
-        for (int i = 0; i < 2 && !hasDigitKeys(); i++) {
-            swipeOnKeyguard();
-        }
-        boolean typePinByNodes = typePinByNodes(pin);
-        if (!typePinByNodes) {
-            Logger.log(this, "节点点到一半失败，改用节点坐标手势输入");
-            typePinByNodes = typePinByNodeBounds(pin);
-        }
-        if (!typePinByNodes) {
-            Logger.log(this, "无障碍节点与坐标手势都失败，且 root 不可用，等待人工解锁");
-            return;
-        }
-        clickUnlockConfirm();
-        sleepQuietly(SETTLE_MIN_MS);
-        Logger.log(this, "已输入锁屏密码，当前锁屏状态：" + (isKeyguardLocked() ? "仍锁着" : "已解开"));
-    }
-
-    private boolean typePinByLearnedKeys(String str) {
-        for (char c : str.toCharArray()) {
-            int[] iArr = this.a11yKeyPts.get(Character.valueOf(c));
-            if (iArr == null) {
-                Logger.log(this, "学到的键盘里没有数字「" + c + "」");
-                return false;
-            }
-            tap(iArr[0], iArr[1]);
-            sleepQuietly(110L);
-        }
-        return true;
     }
 
     private boolean typePinByNodeBounds(String str) {
@@ -8479,13 +8090,13 @@ public class CheckinAccessibilityService extends AccessibilityService {
             return true;
         }
         if (this.a11yTypeFailCount >= 3) {
-            Logger.log(this, "无 root：连续 " + this.a11yTypeFailCount + " 次输入都没解开，交给人工解锁（防止被系统锁禁）");
+            Logger.log(this, "无障碍模式：连续 " + this.a11yTypeFailCount + " 次输入都没解开，交给人工解锁（防止被系统锁禁）");
             Notifier.notify(this, 4, "需要先解锁手机", "自动输入锁屏密码没解开，请核对 App 里的锁屏密码，或手动解锁一次后会自动继续。");
             return false;
         }
         hideRunBar();   // 2.1.160：悬浮条会压在密码键盘上、还会污染锁屏识别，解锁期间先收起来
         ensureKeypadVisible();
-        Logger.log(this, "无 root 解锁：键盘" + (hasDigitKeys() ? "已就绪" : "还没探到") + "，已学数字键 " + this.a11yKeyPts.size() + " 个" + (this.a11yConfirmPt == null ? "，未学确认键" : "，确认键已学"));
+        Logger.log(this, "无障碍解锁：键盘" + (hasDigitKeys() ? "已就绪" : "还没探到"));
         if (hasDigitKeys()) {
             boolean typePinByNodes = typePinByNodes(str);
             if (!typePinByNodes) {
@@ -8495,8 +8106,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 submitKeyguard();
                 if (waitKeyguardGone(5)) {
                     this.a11yTypeFailCount = 0;
-                    this.a11yKeyPts.clear();
-                    this.a11yConfirmPt = null;
                     Logger.log(this, "无障碍节点输入密码解锁成功（输满位数系统自动提交）");
                     releaseUnlockWakeLock();
                     this.lockFirstSeenAt = 0L;
@@ -8505,25 +8114,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
                     return true;
                 }
             }
-        }
-        if (!this.a11yKeyPts.isEmpty()) {
-            if (typePinByLearnedKeys(str)) {
-                submitKeyguard();
-                if (!isKeyguardLocked()) {
-                    this.a11yTypeFailCount = 0;
-                    this.a11yKeyPts.clear();
-                    this.a11yConfirmPt = null;
-                    Logger.log(this, "按学到的键盘坐标输入密码解锁成功");
-                    releaseUnlockWakeLock();
-                    this.lockFirstSeenAt = 0L;
-                    this.unlockTryCount = 0;
-                    wakeToHome();
-                    return true;
-                }
-            }
-            this.a11yTypeFailCount++;
-            // 2.1.168：学到的键坐标不再清空（清了下一帧还得重学，锁屏又会自己息屏）
-            Logger.log(this, "锁屏键盘坐标保留 " + this.a11yKeyPts.size() + " 个键，下次直接复用");
         }
         // 2.1.177：唤醒界面请求解除锁屏是异步的，这里再给一次宽限，别把已解开的当成失败
         if (waitKeyguardGone(3)) {
@@ -8535,77 +8125,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
             wakeToHome();
             return true;
         }
-        requestKeypadOcr();
         return false;
-    }
-
-    private boolean unlockByRoot(String str) {
-        int i;
-        pinToKeyCodes(str);
-        execRoot("input keyevent 224");
-        sleepQuietly(350L);
-        execRoot("wm dismiss-keyguard");
-        sleepQuietly(450L);
-        if (!isKeyguardLocked()) {
-            Logger.log(this, "wm dismiss-keyguard 已消掉锁屏");
-            wakeToHome();
-            return true;
-        }
-        int i2 = realScreen()[0];
-        int i3 = realScreen()[1];
-        int i4 = 1;
-        while (true) {
-            if (i4 > 2 || (i = this.pinSubmitCount) >= 3) {
-                break;
-            }
-            this.pinSubmitCount = i + 1;
-            execRoot("input swipe " + (i2 / 2) + " " + ((int) (i3 * 0.85f)) + " " + (i2 / 2) + " " + ((int) (i3 * 0.25f)) + " 300");
-            Logger.log(this, "root 注入第 " + i4 + " 轮：密码键盘" + (waitForDigitKeys(1200L) ? "已出现" : "未探到") + "，逐位输入");
-            for (char c : str.toCharArray()) {
-                if (c >= '0' && c <= '9') {
-                    execRoot("input keyevent " + ((c - '0') + 7));
-                    sleepQuietly(80L);
-                }
-            }
-            execRoot("input keyevent 66");
-            sleepQuietly(550L);
-            if (!isKeyguardLocked()) {
-                Logger.log(this, "root 注入解锁成功（第 " + i4 + " 轮），解锁后指纹服务：" + fpDump());
-                restoreKeyguardIfDisabled();
-                wakeToHome();
-                return true;
-            }
-            Logger.log(this, "root 注入第 " + i4 + " 轮没解开");
-            i4++;
-        }
-        // 2.1.305（用户口径）：禁止再关闭手机锁屏。这里连 locksettings 一个字节都不写，
-        // 只做「点亮 + wm dismiss-keyguard + 上滑」这类不改系统设置的尝试，解不开就等手机自己解锁。
-        Logger.log(this, "PIN 注入无效：按用户口径不关闭系统锁屏，只做点亮/上滑尝试（不改密码、不碰指纹）");
-        Logger.log(this, "解锁前指纹状态：" + fpDump());
-        if (this.keyguardBypassTried) {
-            Logger.log(this, "解锁失败（本轮已提交 " + this.pinSubmitCount + " 次 PIN，未再尝试清凭据），不动锁屏密码与指纹，等手机自己解锁后继续");
-            return false;
-        }
-        this.keyguardBypassTried = true;
-        int i5 = realScreen()[0];
-        int i6 = realScreen()[1];
-        for (int i7 = 0; i7 < 3 && isKeyguardLocked(); i7++) {
-            execRoot("input keyevent 224");
-            sleepQuietly(260L);
-            execRoot("wm dismiss-keyguard");
-            sleepQuietly(320L);
-            if (isKeyguardLocked()) {
-                execRoot("input swipe " + (i5 / 2) + " " + ((int) (i6 * 0.8f)) + " " + (i5 / 2) + " " + ((int) (i6 * 0.24f)) + " 300");
-                sleepQuietly(600L);
-            }
-        }
-        boolean z = !isKeyguardLocked();
-        Logger.log(this, "点亮/上滑后：" + (z ? "已解开" : "仍锁着（未修改锁屏设置，等手机自己解锁后继续）"));
-        Logger.log(this, "解锁后指纹状态：" + fpDump());
-        if (z) {
-            wakeToHome();
-        }
-        return z;
     }
 
     private void updateRunBar() {
@@ -8639,19 +8159,21 @@ public class CheckinAccessibilityService extends AccessibilityService {
 
     private void wakeToHome() {
         showRunBar();   // 2.1.160：解锁完成，把「执行中 暂停」悬浮条放回来
-        if (hasRoot()) {
-            execRoot("input keyevent 224");
-            sleepQuietly(380L);
-            execRoot("input keyevent 3");
-            sleepQuietly(650L);
-            Logger.log(this, "解锁后已点亮屏幕并回到桌面");
-            return;
-        }
         showWakeScreen();
         sleepQuietly(350L);
         performGlobalAction(2);
         sleepQuietly(400L);
-        Logger.log(this, "无 root：已点亮屏幕并回到桌面");
+        Logger.log(this, "已点亮屏幕并回到桌面");
+    }
+
+    /** 屏幕是不是处于 Dozing（只读 PowerManager，不需要 root）。 */
+    private boolean isDozing() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService("power");
+            return pm != null && pm.isInteractive() == false && pm.isScreenOn() == false;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private float warmFraction(Bitmap bitmap, int i, int i2, int i3, int i4) {
@@ -8978,7 +8500,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         // 2.1.306（用户口径）：每轮先把手机真实分辨率读出来并写入本地配置，坐标全部按它换算
         Logger.log(this, Screen.describe(this));
         CoordBook.syncProfile(this);
-        Logger.log(this, "开跑时指纹服务：" + fpDump());
         acquireWake();
         // 2.1.223：抢在滴滴冷启动的那几秒里把 OCR 引擎（ONNX 模型）预热好，
         // 免得「点了执行 → 好几秒没动静」里还夹着一次模型加载。
@@ -8989,20 +8510,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
         }, "ocr-warm").start();
         hardenKeepAlive();
-        healKeyguardIfLeftDisabled();
-        this.keyguardBypassTried = false;
-        this.pinSubmitCount = 0;
-        if (isKeyguardLocked() && hasRoot()) {
-            String pin = Config.pin(this);
-            if (pin.isEmpty()) {
-                Logger.log(this, "未设置解锁密码，锁屏状态下无法自动解锁（请在设置→锁屏解锁密码里填写）");
-                Notifier.notify(this, 4, "请先填写解锁密码", "自动签到要在解锁状态下进行：请在 App 设置里填写手机锁屏密码后重试。");
-            } else if (unlockByRoot(pin)) {
-                Logger.log(this, "root 注入解锁成功，继续签到");
-            } else {
-                Logger.log(this, "自动解锁未成功，等待手动解锁（解锁后自动继续）");
-            }
-        }
         killTargetBeforeLaunch();
         launchTarget();
         this.settleUntil = System.currentTimeMillis() + LAUNCH_GAP_MS;

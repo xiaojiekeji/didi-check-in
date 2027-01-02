@@ -30,28 +30,6 @@ public final class Config {
         sp(c).edit().putInt("hour", hour).putInt("minute", minute).apply();
     }
 
-    /** 2.1.88：调试开关——强制按「无 root 手机」跑，用来在 root 机上验证无 root 分支。 */
-    public static boolean forceNoRoot(Context c) {
-        return sp(c).getBoolean("force_noroot", false);
-    }
-
-    public static void setForceNoRoot(Context c, boolean on) {
-        sp(c).edit().putBoolean("force_noroot", on).apply();
-    }
-
-    /**
-     * 2.1.98（用户口径）：静默 root 开关，默认关。
-     * 关着的时候 App 一律不执行 su —— 也就永远不会触发 KernelSU / Magisk 的「超级用户」授权窗口；
-     * 用户要 root 能力，先自己在 root 管理器里把本应用设为允许，再来设置页打开这个开关。
-     */
-    public static boolean silentRoot(Context c) {
-        return sp(c).getBoolean("silent_root", false);
-    }
-
-    public static void setSilentRoot(Context c, boolean on) {
-        sp(c).edit().putBoolean("silent_root", on).apply();
-    }
-
     public static String targetPackage(Context c) {
         String v = sp(c).getString("pkg", DEF_PACKAGE);
         return (v == null || v.trim().isEmpty()) ? DEF_PACKAGE : v.trim();

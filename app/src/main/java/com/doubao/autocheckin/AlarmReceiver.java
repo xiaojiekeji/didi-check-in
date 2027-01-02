@@ -27,8 +27,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         CheckinAccessibilityService service = CheckinAccessibilityService.getInstance();
         if (service == null) {
-            // 2.1.98：先尝试静默自愈（有 WRITE_SECURE_SETTINGS 或已开「静默 root」时才会真的动手，
-            // 否则只记日志，绝不弹 root 授权框），再决定是否报失败。
+            // 2.1.417：先尝试静默自愈（只有拿到 WRITE_SECURE_SETTINGS 时才会真的动手，否则只记日志），再决定是否报失败。
             String fixed = A11yKeeper.ensure(context);
             Logger.log(context, "闹钟到点时无障碍未连上，自愈结果：" + fixed);
             if (fixed.startsWith("acc=fixed") || fixed.startsWith("acc=on")) {

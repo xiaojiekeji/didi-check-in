@@ -57,8 +57,8 @@
 - 尺寸一律读系统真实分辨率（`getRealSize`），代码里不内置分辨率、不写死像素。
 - 每个锚点首次识别写配置，之后只读；配置里存「真实分辨率 + 坐标」，
   其它机型按同一算法重新学一遍，不共享像素值。
-- 配置文件落点：有 root → `/data/system/doubao-checkin`、`/data/local/tmp/didi-checkin`；
-  无 root → 应用私有 `files/config`（用户不可改）。
+- 配置文件落点：只有应用私有 `files/config`（其它应用读不到、也改不了）。
+  2.1.417 起不再尝试 `/data/system`、`/data/local/tmp` 等系统目录——软件不使用 root。
 
 ## 4. 超时与兜底
 
@@ -85,5 +85,7 @@
 - 「更多服务」等链路外点击
 - 对「充电」重复做 OCR
 - 用图像识别替代文字判定（除「我的」图标这一处特例）
-- 用写 `Settings.System` 保命（非 root 机型系统直接拒绝）
-- 用 root 的 `locksettings set-disabled true` 关系统锁屏
+- 用写 `Settings.System` 保命（没有「修改系统设置」权限时系统直接拒绝）
+- 用 `locksettings set-disabled true` 关系统锁屏
+- 用任何 `su` / root 注入（2.1.417 起整条 root 通道已删除，不再加回）
+- 截图式键盘 OCR 解锁（2.1.417 起改用节点点击 + 逐帧 OCR 数字键）

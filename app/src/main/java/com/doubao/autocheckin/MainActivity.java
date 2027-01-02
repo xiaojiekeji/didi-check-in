@@ -79,7 +79,6 @@ public class MainActivity extends Activity {
     private CheckBox cbEnabled;
     private CheckBox cbRemind;
     private CheckBox cbHideRecents;
-    private CheckBox cbSilentRoot;
     private TextView tvA11yTip;
 
     /** 记录页最多画多少行（同一天多轮时不至于一次建上百张卡片） */
@@ -117,7 +116,6 @@ public class MainActivity extends Activity {
     private LinearLayout tabHomeBox;
     private LinearLayout tabRecordsBox;
     private LinearLayout tabSettingsBox;
-    private boolean rootGranted;
 
     private boolean receiverRegistered;
     private boolean dialogShowing;
@@ -197,7 +195,7 @@ public class MainActivity extends Activity {
             PocketGuard.apply(this);
         } catch (Throwable ignored) {
         }
-        // 2.1.136：无 root 时后台拉起滴滴会被系统拦，先由无障碍服务起这个中转页（前台），
+        // 2.1.136：后台拉起滴滴会被系统拦，先由无障碍服务起这个中转页（前台），
         // 再由它把滴滴拉到前台，然后自己立刻退出 —— 用户看不到这一下。
         final String hopPkg = getIntent() == null ? null : getIntent().getStringExtra("launch_target_pkg");
         if (hopPkg != null && !hopPkg.isEmpty()) {
@@ -242,7 +240,7 @@ public class MainActivity extends Activity {
         if (!gate.canRun()) {
             lockScreen = true;
             showActivationPage(gate, false);
-            // 2.1.86：重装后 root 授权可能还没下发，先主动探一次 root，再隔几秒重读授权记录；
+            // 2.1.86：重装后授权记录可能还没读到，先隔几秒重读一次授权记录；
             // 读到有效记录就直接解锁进主页，不会把已购买的用户卡在付费墙上。
             startLicenseRecheck();
             // 付费墙也不能把升级堵死：后台照常查一次新版本（有新版会静默下载）
@@ -308,35 +306,12 @@ public class MainActivity extends Activity {
         initPinField();
         cbEnabled.setChecked(Config.isEnabled(this));
         cbRemind.setChecked(Config.isRemindEnabled(this));
-        // 2.1.98：静默 root 开关（默认关）。关着就绝不出 su、绝不弹 root 授权框。
-        cbSilentRoot = findViewById(R.id.cbSilentRoot);
         tvA11yTip = findViewById(R.id.tvA11yTip);
-        if (cbSilentRoot != null) {
-            cbSilentRoot.setChecked(Config.silentRoot(this));
-            cbSilentRoot.setOnCheckedChangeListener((btn, checked) -> {
-                Config.setSilentRoot(this, checked);
-                if (checked) {
-                    toast("已允许静默使用 root：前提是你已在 root 管理器里给本应用授权");
-                    new Thread(() -> {
-                        String r = A11yKeeper.ensure(this);
-                        runOnUiThread(() -> {
-                            refreshStatus();
-                            if (isAccessibilityOn()) {
-                                toast("无障碍已就绪");
-                            }
-                        });
-                    }, "silent-root-on").start();
-                } else {
-                    toast("已关闭静默 root：App 不会再执行 su");
-                }
-                refreshStatus();
-            });
-        }
         if (tvA11yTip != null) {
             tvA11yTip.setText("无障碍保活：进程被杀、或十几天没打开 App，也会自动把无障碍拉回开启。\n"
-                    + "无 root 手机想让它自己恢复，用电脑 adb 授权一次即可（只需一次）：\n"
+                    + "想让它自己恢复，用电脑 adb 授权一次即可（只需一次）：\n"
                     + A11yKeeper.adbGrantHint(this)
-                    + (A11yKeeper.hasWriteSecure(this) ? "\n（已授权，无 root 也能自愈）" : "\n（当前未授权，只能靠系统或 root）"));
+                    + (A11yKeeper.hasWriteSecure(this) ? "\n（已授权，可自愈）" : "\n（当前未授权，只能靠系统自愈）"));
         }
         cbHideRecents.setChecked(Config.hideFromRecents(this));
         cbHideRecents.setOnCheckedChangeListener((btn, checked) -> {
@@ -419,15 +394,11 @@ public class MainActivity extends Activity {
         // 保活：常驻前台服务 + 15 分钟心跳，防止后台被杀导致闹钟不执行
         KeepAliveService.start(this);
         KeepAliveJobService.schedule(this);
-        // 2.1.98（用户口径）：冷启动先做「无障碍保活」自愈，顺序是
-        // ① 已在开启列表 → 不动；② 有 WRITE_SECURE_SETTINGS（adb 一次性授权）→ 无 root 直接写回；
-        // ③ 用户在设置页勾了「静默 root」→ 才用 root。绝不主动执行 su，任何情况下都不弹 root 授权框。
+        // 2.1.417（用户口径）：软件全程不使用 root。冷启动先做「无障碍保活」自愈：
+        // ① 已在开启列表 → 不动；② 有 WRITE_SECURE_SETTINGS（adb 一次性授权）→ 直接写回；③ 都没有 → 不动。
         A11yKeeper.scheduleGuard(this);
         new Thread(() -> {
             final String accRes = A11yKeeper.ensure(this);
-            if (Config.silentRoot(this)) {
-                PermGuard.fix(this);   // 只有用户自己开了「静默 root」才顺带补齐其它权限
-            }
             runOnUiThread(() -> {
                 refreshStatus();
                 // 2.1.300（用户口径：那个「无障碍…」的提示一直挂在屏上关不掉）：
@@ -456,7 +427,6 @@ public class MainActivity extends Activity {
             onRunButton();
             return true;
         });
-        // 主页 root 状态按钮：已获得就只提示，未获得才去申请
         // 升级：有新版本后台静默下载，按钮随状态变化（检查更新 → 下载中 → 安装更新 / 已是最新）
         findViewById(R.id.btnUpdate).setOnClickListener(v -> {
             if (UpdateChecker.hasPending(this)) {
@@ -1084,7 +1054,7 @@ public class MainActivity extends Activity {
     /**
      * 无障碍是否「真的」在跑。
      * 只看 settings 字符串会被骗：值还留着、服务已经被系统解绑，照样显示已开，
-     * 于是点签到就弹「无障碍未开启」而点 root 又像没反应。这里同时校验：
+     * 于是点签到就弹「无障碍未开启」而界面上又像没反应。这里同时校验：
      * settings 含本服务 + 总开关 = 1 + （服务实例存在 / 系统 enabled 列表含本服务 / 刚写 settings 5 秒内）。
      */
     private boolean isAccessibilityOn() {
@@ -1131,7 +1101,7 @@ public class MainActivity extends Activity {
         return System.currentTimeMillis() - accWriteAt < 5000L || A11yKeeper.aliveByBeat(this);
     }
 
-    /** root 后台静默开启无障碍；失败时保持「缺少所需权限 / 未授权」，可反复点重试 */
+    /** 后台静默开启无障碍；失败时保持「缺少所需权限 / 未授权」，可反复点重试 */
     /** 升级卡片的回调：文案与按钮跟着后台下载状态走 */
     private UpdateChecker.Result updateCb() {
         return new UpdateChecker.Result() {
@@ -1196,8 +1166,8 @@ public class MainActivity extends Activity {
             refreshStatus();
             return;
         }
-        // 2.1.98：只在「已经有自愈能力」时静默开启（WRITE_SECURE_SETTINGS 或用户自己开的静默 root）；
-        // 没有自愈能力就直接把用户送到系统无障碍列表，全程不执行 su、不弹 root 授权框。
+        // 2.1.417：只在「已经有自愈能力」时静默开启（拿到 WRITE_SECURE_SETTINGS）；
+        // 没有自愈能力就直接把用户送到系统无障碍列表，全程不使用 root、不弹任何授权框。
         new Thread(() -> {
             final String r = A11yKeeper.ensure(this);
             runOnUiThread(() -> {
@@ -1276,22 +1246,16 @@ public class MainActivity extends Activity {
         } else {
             alarmOk = true;
         }
-        // 2.1.88：root 不是必需项——无 root 手机用无障碍截图/手势一样能跑完整流程，
-        // 只有「息屏时自动解锁」需要 root，所以这里不再把它算进「缺少所需权限」。
-        boolean rootOk = !Config.forceNoRoot(this) && (new File("/system/bin/su").exists()
-                || new File("/system/xbin/su").exists()
-                || new File("/sbin/su").exists());
         StringBuilder pl = new StringBuilder();
         pl.append(on ? "✓ " : "✗ ").append("无障碍服务（自动点击）\n");
         pl.append(ignoring ? "✓ " : "✗ ").append("电池优化白名单（防后台被杀）\n");
         pl.append(notifyOk ? "✓ " : "✗ ").append("通知（结果提示）\n");
         boolean storeOk = true;
-        // 2.1.129：无 root 手机靠这个权限才能把滴滴从后台拉到前台；有 root 不需要
+        // 2.1.129：这个权限用于把滴滴从后台拉到前台
         boolean overlayOk = android.provider.Settings.canDrawOverlays(this);
-        pl.append(overlayOk || rootOk ? "✓ " : "○ ")
-                .append("显示在其他应用上层（无 root 手机建议开启，用于后台拉起滴滴）\n");
-        pl.append("✓ ").append("配置存储（data 目录：").append(Pub.hasRoot(this) ? "system" : "应用私有")
-                .append("，无 root 不可改）");
+        pl.append(overlayOk ? "✓ " : "○ ")
+                .append("显示在其他应用上层（建议开启，用于后台拉起滴滴）\n");
+        pl.append("✓ ").append("配置存储（").append(Pub.status(this)).append("）");
         boolean allOk = Build.VERSION.SDK_INT < 30 || License.canPublic();
         pl.append("\n").append(allOk ? "✓ " : "○ ").append("所有文件访问（可选，防卸载重装后试用被重置）");
         if (tvPermList != null) {
@@ -1312,13 +1276,12 @@ public class MainActivity extends Activity {
             tvPermNotify.setOnClickListener(v -> requestNotifications());
         }
         if (tvPermStore != null) {
-            // 2.1.157：坐标/激活配置都进 data 目录，普通用户无 root 改不了
+            // 2.1.157：坐标/激活配置都进 data 目录，普通用户其它应用改不了
             tvPermStore.setText(Pub.status(this));
             tvPermStore.setTextColor(COLOR_STATE_BLUE);
             tvPermStore.setOnClickListener(v -> toast(Pub.where(this)));
         }
-        rootGranted = rootOk;
-        // 2.1.88：只有「无障碍」和「电池优化」是必需的，root 缺了也照样能跑
+        // 2.1.88：只有「无障碍」和「电池优化」是必需的
         int need = (on ? 0 : 1) + (ignoring ? 0 : 1);
         if (tvRunState != null) {
             tvRunState.setOnClickListener(v -> openPaywall());
@@ -1483,7 +1446,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 2.1.92：跳到「所有文件访问」授权页（无 root 手机记录跨卸载保留的唯一方式）。 */
+    /** 2.1.92：跳到「所有文件访问」授权页（记录跨卸载保留的方式）。 */
     private void requestAllFiles() {
         if (Build.VERSION.SDK_INT < 30) {
             toast("当前系统不需要此权限");
@@ -1505,10 +1468,10 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * 2.1.157（用户口径）：配置一律放进 data 系统目录，普通用户无 root 读不到也改不了。
+     * 2.1.157（用户口径）：配置一律放进 data 系统目录，普通用户其它应用读不到也改不了。
      *
-     * <p>落点：有 root → /data/system/doubao-checkin + /data/local/tmp/didi-checkin；
-     * 无 root → /data/data/&lt;包名&gt;/files/config。启动时把已学的坐标读回来，
+     * <p>落点：/data/data/&lt;包名&gt;/files/config（应用私有，其它应用读不到也改不了）。
+     * 启动时把已学的坐标读回来，
      * 并把用户可见目录里 2.1.156 的旧副本删掉（留着等于给用户留了一条改坐标的路）。</p>
      */
     // ------------------------------------------------- 2.1.411 权限自检与一键开启
@@ -1969,16 +1932,12 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * 点「手动执行签到」时如果权限没齐：立刻用 root 把无障碍/通知/电池白名单/精确闹钟补齐，
+     * 点「手动执行签到」时如果权限没齐：先用无障碍把能补的权限补齐，
      * 不再弹窗让用户自己去设置里开；补齐并等到服务连上后自动开跑。
      */
     private void autoFixPermissionsThen(String source) {
-        // 2.1.98：无 root 优先自愈；只有用户自己开了「静默 root」才会用到 root，全程不弹授权框
         new Thread(() -> {
             accWriteAt = System.currentTimeMillis();
-            if (Config.silentRoot(this)) {
-                PermGuard.fix(MainActivity.this);
-            }
             if (!isAccessibilityOn()) {
                 A11yKeeper.ensure(this);
                 accWriteAt = System.currentTimeMillis();
@@ -2317,12 +2276,10 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * 2.1.86：锁定态下的「重读授权」。用户卸载重装后，授权记录还在 /data/system、/data/local/tmp，
-     * 但新装的 App 还没被 root 管理器授权，第一次读会拿到空 → 会误判首次运行。
-     * 这里主动探 root（弹授权框），再按 1.5s / 4s / 9s / 18s / 30s 多次重读，读到就自动解锁。
+     * 2.1.86：锁定态下的「重读授权」。用户卸载重装后，授权记录还在媒体目录 / Settings 里，
+     * 但刚启动那一刻可能还没读到 → 会误判首次运行。这里按 1.5s / 4s / 9s / 18s / 30s 多次重读，读到就自动解锁。
      */
     private void startLicenseRecheck() {
-        new Thread(() -> License.probeRoot(this), "license-probe").start();
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final long[] delays = {1500, 4000, 9000, 18000, 30000};
         for (long delay : delays) {
@@ -2352,7 +2309,6 @@ public class MainActivity extends Activity {
     private void reloadLicenseNow() {
         toast("正在重读授权记录…");
         new Thread(() -> {
-            License.probeRoot(this);
             boolean unlocked = !License.locked(this);
             runOnUiThread(() -> {
                 if (unlocked) {
@@ -2361,7 +2317,7 @@ public class MainActivity extends Activity {
                     removeLicenseMask();
                     recreate();
                 } else {
-                    toast("没读到有效授权：请确认 root 授权已允许，或激活码还没激活");
+                    toast("没读到有效授权：请确认激活码还没激活，或重装后多等几秒再点一次");
                 }
             });
         }, "license-reload").start();
@@ -2691,7 +2647,7 @@ public class MainActivity extends Activity {
                 + "· 换手机 / 恢复出厂 / 刷机后机器码会变，按新机器码重新购买；旧机器码一律不再使用；\n"
                 + "· 同一台机器再买一次，到期时间会自动往后顺延；\n"
                 + "· 存档邮件发到卖家邮箱，内容含机器码、套餐、订单号、支付/激活时间。");
-        // 2.1.86：卸载重装老用户自助入口（root 授权刚下发时也能手动重读）
+        // 2.1.86：卸载重装老用户自助入口（手动重读授权记录）
         android.widget.Button btnReload = new android.widget.Button(this);
         btnReload.setText("已购买过？重新读取授权");
         btnReload.setAllCaps(false);
@@ -2702,7 +2658,7 @@ public class MainActivity extends Activity {
         rlp.topMargin = (int) (14 * d);
         box.addView(btnReload, rlp);
 
-        // 2.1.92：无 root 手机想让试用/激活记录活过卸载重装，必须给「所有文件访问」。
+        // 2.1.92：想让试用/激活记录活过卸载重装，必须给「所有文件访问」。
         if (Build.VERSION.SDK_INT >= 30 && !License.canPublic()) {
             android.widget.Button btnAll = new android.widget.Button(this);
             btnAll.setText("授权「所有文件访问」（防卸载重装后试用被重置）");

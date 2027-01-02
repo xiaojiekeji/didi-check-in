@@ -1,7 +1,6 @@
 package com.doubao.autocheckin;
 
 import android.content.Context;
-import android.util.Base64;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -11,32 +10,23 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 2.1.157（用户口径）：坐标配置与激活配置一律放进 data 系统目录，
- * 普通用户/文件管理器在没有 root 的情况下读不到、也改不了。
+ * 2.1.417（用户口径）：软件全程不使用 root，坐标配置与弹窗特征一律放在应用私有目录
+ * {@code /data/data/<包名>/files/config/} —— 普通用户与文件管理器都读不到、也改不了。
  *
- * <p>三处落点，读的时候按顺序找：</p>
- * <ol>
- *   <li>{@code /data/system/doubao-checkin/} —— 真正的系统目录，只有 root 能读写，卸载重装也还在；</li>
- *   <li>{@code /data/local/tmp/didi-checkin/} —— 有 root 时的第二份（普通 App 既进不去也改不了）；</li>
- *   <li>{@code /data/data/<包名>/files/config/} —— 应用私有目录兜底，本 App 自己随时可写。</li>
- * </ol>
- * 没有 root 的手机只有第 3 处可用；有 root 时三处同步，卸载重装后能读回。
+ * <p>早期版本曾尝试往 /data/system、/data/local/tmp 这类只有 root 才能读写的系统目录同步一份，
+ * 随「软件不需要 root」这一口径已整块删除，这里只保留私有目录这一处落点。</p>
  */
 public final class Pub {
 
     /** 坐标配置文件名。 */
     public static final String COORD_FILE = "coord_book.txt";
-    /** 系统目录（root 专属）。 */
-    public static final String SYS_DIR = "/data/system/doubao-checkin";
-    /** root 环境下的第二落点，普通 App 无权限。 */
-    public static final String TMP_DIR = "/data/local/tmp/didi-checkin";
     /** 2.1.156 及以前放在用户可见目录的旧副本，升级时清掉。 */
     private static final String LEGACY_PUBLIC = "/storage/emulated/0/Documents/didi/coord_book.txt";
 
     private Pub() {
     }
 
-    /** 应用私有目录（无 root 手机的唯一落点）。 */
+    /** 应用私有目录（唯一落点）。 */
     public static File privDir(Context c) {
         File d = new File(c.getFilesDir(), "config");
         if (!d.exists()) {
@@ -45,35 +35,26 @@ public final class Pub {
         return d;
     }
 
-    /** 2.1.157：配置都进 data 目录，所以永远「已保护」。 */
+    /** 配置都在应用私有目录里，所以永远「已保护」。 */
     public static boolean granted(Context c) {
         return true;
     }
 
     /** 首页状态格里的一句话。 */
     public static String status(Context c) {
-        return hasRoot(c) ? "已保护（data 目录）" : "已保护（应用私有）";
+        return "已保护（应用私有）";
     }
 
     /** 展示用的存放位置说明。 */
     public static String where(Context c) {
-        return hasRoot(c) ? "data 目录：/data/system/doubao-checkin（无 root 不可改）"
-                : "data 目录：/data/data/" + c.getPackageName() + "/files/config（无 root 不可改）";
-    }
-
-    public static boolean hasRoot(Context c) {
-        return PermGuard.suAvailable(c);
+        return "应用私有目录：/data/data/" + c.getPackageName() + "/files/config（其它应用读不到，也改不了）";
     }
 
     public static boolean write(Context c, String name, String text) {
         if (text == null) {
             return false;
         }
-        boolean ok = writePriv(c, name, text);
-        if (hasRoot(c)) {
-            writeRoot(name, text);
-        }
-        return ok;
+        return writePriv(c, name, text);
     }
 
     private static boolean writePriv(Context c, String name, String text) {
@@ -96,38 +77,9 @@ public final class Pub {
         }
     }
 
-    /** 借 root 把同一份内容写进 /data/system 与 /data/local/tmp（base64 传，避免中文/换行被 shell 拆坏）。 */
-    private static void writeRoot(String name, String text) {
-        try {
-            String b64 = Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-            String script = "mkdir -p " + SYS_DIR + " " + TMP_DIR + ";"
-                    + "echo " + b64 + " | base64 -d > " + SYS_DIR + "/" + name + ";"
-                    + "echo " + b64 + " | base64 -d > " + TMP_DIR + "/" + name + ";"
-                    + "chmod 600 " + SYS_DIR + "/" + name + " " + TMP_DIR + "/" + name + ";"
-                    + "chown root:root " + SYS_DIR + "/" + name + " 2>/dev/null;"
-                    + "echo saved;";
-            PermGuard.suExecQuiet(script);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** 读：先私有目录，再 /data/system，最后 /data/local/tmp。都读不到返回 null。 */
+    /** 读应用私有目录里的配置；读不到返回 null。 */
     public static String read(Context c, String name) {
-        String s = readPriv(c, name);
-        if (s != null && !s.isEmpty()) {
-            return s;
-        }
-        if (hasRoot(c)) {
-            s = PermGuard.suReadFile(SYS_DIR + "/" + name);
-            if (s != null && !s.isEmpty()) {
-                return s;
-            }
-            s = PermGuard.suReadFile(TMP_DIR + "/" + name);
-            if (s != null && !s.isEmpty()) {
-                return s;
-            }
-        }
-        return null;
+        return readPriv(c, name);
     }
 
     private static String readPriv(Context c, String name) {

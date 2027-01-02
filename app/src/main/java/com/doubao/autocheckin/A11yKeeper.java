@@ -11,14 +11,13 @@ import android.provider.Settings;
  * 无障碍保活（2.1.98）。
  *
  * <p>用户口径：软件关掉十几天、或者进程被系统结束后，无障碍服务仍要保持在开启状态；
- * 而且全程不能弹 root 授权窗口（root 由用户自己在 root 管理器里给本应用开通）。</p>
+ * 全程不需要 root。</p>
  *
- * <p>所以这里按「代价从低到高、绝不主动讨 root」的顺序自愈：</p>
+ * <p>自愈顺序（代价从低到高）：</p>
  * <ol>
  *   <li>已经在开启列表里 → 什么都不做；</li>
- *   <li>用户用 adb 一次性授过 WRITE_SECURE_SETTINGS → 直接写系统设置，不需要 root、不弹窗；</li>
- *   <li>用户在设置页勾了「静默 root」→ 走 root 写回（此时 root 早已在管理器授权过，不会弹窗）；</li>
- *   <li>以上都不满足 → 只记日志，绝不执行 su（避免 KernelSU / Magisk 弹授权框）。</li>
+ *   <li>用户用 adb 一次性授过 WRITE_SECURE_SETTINGS → 直接写系统设置，不弹窗；</li>
+ *   <li>以上都不满足 → 只记日志，不动任何系统设置。</li>
  * </ol>
  *
  * <p>另外用一个每 4 小时一次的兜底闹钟 + 15 分钟一次的心跳任务互相补位，
@@ -99,7 +98,7 @@ public final class A11yKeeper {
         }
     }
 
-    /** 是否拿到了 adb 一次性授权的 WRITE_SECURE_SETTINGS（有它就能无 root 自愈）。 */
+    /** 是否拿到了 adb 一次性授权的 WRITE_SECURE_SETTINGS（有它就能自愈）。 */
     public static boolean hasWriteSecure(Context c) {
         try {
             if (c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
@@ -190,7 +189,7 @@ public final class A11yKeeper {
      * <p>现在改成：① 心跳每 10 秒写一次，判活窗口 90 秒；② 只要进程里有活的服务实例
      * （{@link CheckinAccessibilityService#isConnected()}）就绝不重写，直接 already；
      * ③ 重写拆成「非破坏式补齐」（不动总开关）和「强制重绑」（只在服务确实不在时才做，
-     * 且 90 秒内最多一次）。全程仍然不用 root、不弹窗。</p>
+     * 且 90 秒内最多一次）。</p>
      */
     public static String ensure(Context c, boolean hard) {
         boolean connected = CheckinAccessibilityService.isConnected();
@@ -211,18 +210,13 @@ public final class A11yKeeper {
             }
             return "acc=already";
         }
-        // ① 无 root 路线：写系统设置（需要 WRITE_SECURE_SETTINGS，adb 一次性授权即可）
+        // ① 写系统设置（需要 WRITE_SECURE_SETTINGS，adb 一次性授权即可）
         if (hasWriteSecure(c) && writeSecure(c)) {
             boolean ok = isOn(c);
-            Logger.log(c, "无障碍保活：无 root 写系统设置" + (ok ? "成功" : "失败") + "（无需 root，未弹任何框）");
+            Logger.log(c, "无障碍保活：写系统设置" + (ok ? "成功" : "失败") + "（无需任何授权，未弹任何框）");
             return "acc=" + (ok ? "fixed-secure" : "fail-secure");
         }
-        // ② root 路线：只有用户在设置页勾了「静默 root」才走，绝不主动讨授权
-        if (Config.silentRoot(c)) {
-            String r = PermGuard.enableAccessibility(c);
-            return "acc=" + r;
-        }
-        Logger.log(c, "无障碍保活：没开，且既无双写权限也没开「静默 root」，保持不动（不弹 root 授权框）");
+        Logger.log(c, "无障碍保活：没开，且没有 WRITE_SECURE_SETTINGS 写权限，保持不动");
         return "acc=no-perm";
     }
 

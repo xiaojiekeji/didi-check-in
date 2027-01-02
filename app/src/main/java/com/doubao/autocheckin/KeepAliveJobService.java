@@ -46,7 +46,7 @@ public class KeepAliveJobService extends JobService {
         CheckinScheduler.scheduleDaily(this);
         CheckinScheduler.scheduleReminderDaily(this);
         // 2.1.98：心跳里顺手自愈无障碍（进程被杀 / 十几天没开 App 也能保持开启）。
-        // 走 A11yKeeper：没开「静默 root」时绝不执行 su，不弹任何 root 授权框。
+        // 走 A11yKeeper：全程不使用 root，也不弹任何授权框。
         A11yKeeper.scheduleGuard(this);
         new Thread(() -> A11yKeeper.ensure(KeepAliveJobService.this),
                 "a11y-keeper-hb").start();

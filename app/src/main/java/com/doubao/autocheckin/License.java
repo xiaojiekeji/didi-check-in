@@ -30,10 +30,10 @@ import javax.crypto.spec.SecretKeySpec;
  *    校验串 = HMAC-SHA256(密钥, 机器码|识别号|套餐|签发日期)，取 16 位 32 进制。
  *    到期时间 = 签发日期 + 套餐天数；买两次取最晚的那次（续费往后顺延）。
  *
- * 3) 试用 7 天从第一次打开算。试用起点/激活记录写四处，卸载重装不重置：
+ * 3) 试用 7 天从第一次打开算。试用起点/激活记录写这几处，卸载重装不重置（全程不使用 root）：
  *    Android/media/<包名>/.didi_license（应用专属媒体目录，卸载不删）
  *    /sdcard/Pictures/didi/.didi_license_bak（截图目录里再藏一份）
- *    /data/local/tmp/.didi_license（root 可写）
+ *    Settings.Secure 里的键值（卸载、清数据都不删）
  *    私有 license.dat（兜底）
  *    四份都带 HMAC 签名，读取取最早试用起点、最晚到期；全被改则判过期。
  */
@@ -49,11 +49,8 @@ public final class License {
     public static final String PLAN_MONTH = "M";
     public static final String PLAN_YEAR = "Y";
 
-    // 2.1.81（用户口径）：试用/激活记录只能放在「没 root 读不到也改不了」的系统目录
-    private static final String ROOT_FILE = "/data/local/tmp/.didi_license";
-    private static final String SYS_FILE = "/data/system/.didi_license";
     private static final String PRIV_FILE = "license.dat";
-    /** 2.1.92：无 root 手机唯一跨卸载能活下来的位置——需要「所有文件访问」权限。 */
+    /** 2.1.92：跨卸载能活下来的位置——需要「所有文件访问」权限。 */
     public static final String PUBLIC_FILE = "/storage/emulated/0/Documents/didi/didi_license.dat";
 
     /**
@@ -480,7 +477,6 @@ public final class License {
                 + "T=" + fmt(System.currentTimeMillis()) + "\n";
         writeFile(identityPrivateFile(c), body);
         writeText(identityMediaPath(c), body);
-        writeRootFile(new File("/data/local/tmp/.didi_identity"), body);
     }
 
     /**
@@ -837,7 +833,7 @@ public final class License {
         if (machine == null || machine.isEmpty() || anchorValue(c).isEmpty()) {
             return;
         }
-        // root 写文件要起进程，别每次都写：一小时刷一次足够
+        // 写文件有开销，别每次都写：一小时刷一次足够
         long now = System.currentTimeMillis();
         if (now - lastPersistAt < 3600_000L) {
             return;
@@ -855,8 +851,6 @@ public final class License {
                 + "主板=" + android.os.Build.BOARD + "\n"
                 + "硬件=" + android.os.Build.HARDWARE + "\n"
                 + "更新时间=" + fmt(System.currentTimeMillis()) + "\n";
-        // 2.1.81：身份文件也只放系统目录（没 root 读不到），用户不需要手动抄
-        writeRootFile(new File("/data/local/tmp/.didi_machine"), body);
         writeText(new File(c.getFilesDir(), "machine.txt").getAbsolutePath(), body);
     }
 
@@ -1076,16 +1070,8 @@ public final class License {
 
     private static List<File> candidates(Context c) {
         List<File> list = new ArrayList<>();
-        list.add(new File(ROOT_FILE));              // root 专属，普通用户/文件管理器读不到
-        list.add(new File(SYS_FILE));               // /data/system，同样只有 root 能碰
-        list.add(new File(c.getFilesDir(), PRIV_FILE));   // 私有目录兜底（卸载会删）
+        list.add(new File(c.getFilesDir(), PRIV_FILE));   // 应用私有目录（卸载会删）
         return list;
-    }
-
-    /** 这两处必须借 root 读写。 */
-    private static boolean isRootPath(File f) {
-        String p = f.getAbsolutePath();
-        return p.startsWith("/data/local/tmp/") || p.startsWith("/data/system/");
     }
 
     /** 升级时把旧版放在用户可见目录的副本清掉（留着等于给了用户一条删记录重开试用的路）。 */
@@ -1149,9 +1135,7 @@ public final class License {
             }
         }
         for (File f : candidates(c)) {
-            // 2.1.87：系统目录里的记录设成 0644——像 /data/local/tmp 这种目录任何 App 都进得去，
-            // 于是「读」不再依赖 su（重装后 root 授权没下来也能认出老用户），但「写」仍然只有 root 能做。
-            String raw = isRootPath(f) ? readRootFile(f) : readFile(f);
+            String raw = readFile(f);
             if (raw == null || raw.trim().isEmpty()) {
                 continue;
             }
@@ -1220,7 +1204,7 @@ public final class License {
         sb.append("S=").append(sign(c, info)).append('\n');
         String body = sb.toString();
         // 私有目录每次都写（便宜、卸载会删）；系统目录 + 公共目录只在关键字段变化时写，
-        // 否则每次刷新界面都要起一次 su、刷一次 MediaStore。
+        // 否则每次刷新界面都要刷一次 MediaStore。
         writeFile(new File(c.getFilesDir(), PRIV_FILE), body);
         writeSettingsCopy(c, body);
         String key = info.trialStart + "|" + info.firstSeen + "|" + info.acts;
@@ -1233,11 +1217,6 @@ public final class License {
         if (info.trialStart <= 0L && info.acts.isEmpty() && !lastSeenReal) {
             Logger.log(c, "授权：本次只写私有目录（空白记录），不动系统目录/公共副本，避免覆盖已有记录");
             return;
-        }
-        for (File f : candidates(c)) {
-            if (isRootPath(f)) {
-                writeFile(f, body);
-            }
         }
         writeMedia(c, body);
         cleanLegacy();
@@ -1323,8 +1302,8 @@ public final class License {
 
     // ---------------------------------------------------------------- 文件读写
 
-    // 2.1.88：无 root 手机也要能「卸载重装不重置试用」。
-    // 系统目录只有 root 能写，所以再放一份到公共存储的 Documents/didi（用 MediaStore 写，
+    // 2.1.88：也要能「卸载重装不重置试用」。
+    // 除应用私有目录外，再放一份到公共存储的 Documents/didi（用 MediaStore 写，
     // 不需要任何存储权限；卸载 App 不会删，用户不拿文件管理器去删它就一直在）。
     private static final String[] MEDIA_PATHS = {"Documents/didi", "Pictures/didi"};
     private static final String[] MEDIA_FILES = {"didi_license.dat", "didi_license2.dat"};
@@ -1337,43 +1316,7 @@ public final class License {
             "/sdcard/Android/media/com.doubao.autocheckin/didi_license2.dat"
     };
 
-    private static final String[] SU_PATHS = {
-            "/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su",
-            "/data/adb/ksu/bin/su", "/sbin/su", "/su/bin/su"
-    };
-
     private static android.content.Context appCtx;
-
-    private static String suPath() {
-        // 2.1.98：用户没在设置页打开「静默 root」时，这里直接返回 null，
-        // 所有靠 su 读写系统目录的路径都不执行，也就不会弹 root 授权框。
-        if (appCtx != null && !Config.silentRoot(appCtx)) {
-            return null;
-        }
-        for (String p : SU_PATHS) {
-            if (new File(p).exists()) {
-                return p;
-            }
-        }
-        // 某些 KernelSU 配置会把 su 从文件系统里隐藏（只对已授权应用可见），
-        // 这时靠 PATH 找一个可执行的 su 兜底。
-        for (String p : new String[]{"su", "/system/bin/su", "/debug_ramdisk/su"}) {
-            try {
-                Process pr = new ProcessBuilder(p, "-c", "id").redirectErrorStream(true).start();
-                BufferedReader br = new BufferedReader(new InputStreamReader(pr.getInputStream()));
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (line.contains("uid=0")) {
-                        pr.destroy();
-                        return p;
-                    }
-                }
-                pr.destroy();
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
-    }
 
     private static String readFile(File f) {
         try {
@@ -1397,10 +1340,6 @@ public final class License {
     }
 
     private static void writeFile(File f, String body) {
-        if (isRootPath(f)) {
-            writeRootFile(f, body);
-            return;
-        }
         try {
             File parent = f.getParentFile();
             if (parent != null && !parent.exists()) {
@@ -1675,96 +1614,6 @@ public final class License {
             return new File(dir, name);
         } catch (Throwable t) {
             return null;
-        }
-    }
-
-    private static String readRootFile(File f) {
-        String plain = readFile(f);
-        if (plain != null && !plain.trim().isEmpty()) {
-            return plain;
-        }
-        String su = suPath();
-        if (su == null) {
-            return null;
-        }
-        // 2.1.86：刚重装时 root 授权还没下来，第一次 su 可能被静默拒绝 → 多试几次，
-        // 否则会把「已激活的老用户」误判成首次运行（永远解不开）。
-        for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                Process p = new ProcessBuilder(su, "-c", "cat " + f.getAbsolutePath())
-                        .redirectErrorStream(true).start();
-                BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (line.contains("uid=0") || line.contains("Permission denied")
-                            || line.contains("No such file")) {
-                        continue;
-                    }
-                    sb.append(line).append('\n');
-                }
-                p.waitFor();
-                String out = sb.toString();
-                if (out != null && !out.trim().isEmpty()) {
-                    return out;
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                Thread.sleep(300);
-            } catch (Throwable ignored) {
-            }
-        }
-        return "";
-    }
-
-    /** 主动探一次 root（会弹出 KernelSU/Magisk 的授权框），让重装后的新 UID 立刻拿到权限。 */
-    public static boolean probeRoot(Context c) {
-        appCtx = c == null ? appCtx : c.getApplicationContext();
-        if (!Config.silentRoot(c)) {
-            Logger.log(c, "授权：未开启「静默 root」，不做 root 探测（不弹授权框）");
-            return false;
-        }
-        String su = suPath();
-        if (su == null) {
-            Logger.log(c, "授权：本机没有 su，读不到系统目录里的授权记录");
-            return false;
-        }
-        try {
-            Process p = new ProcessBuilder(su, "-c", "id").redirectErrorStream(true).start();
-            BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
-            }
-            p.waitFor();
-            boolean ok = sb.toString().contains("uid=0");
-            Logger.log(c, "授权：root 探测 " + (ok ? "通过（可读取系统目录授权记录）"
-                    : "未通过：" + sb.toString().trim() + "（请在 root 管理器里给本应用授权）"));
-            return ok;
-        } catch (Throwable t) {
-            Logger.log(c, "授权：root 探测失败 " + t.getMessage());
-            return false;
-        }
-    }
-
-    private static void writeRootFile(File f, String body) {
-        String su = suPath();
-        if (su == null) {
-            return;
-        }
-        String path = f.getAbsolutePath();
-        try {
-            // root 直接写目标文件并锁成 600（普通文件管理器/其它 App 读不到）
-            Process p = new ProcessBuilder(su, "-c",
-                    "cat > " + path + " && chmod 644 " + path + " && echo ok").start();
-            java.io.OutputStream os = p.getOutputStream();
-            os.write(body.getBytes("UTF-8"));
-            os.flush();
-            os.close();
-            p.waitFor();
-        } catch (Throwable ignored) {
         }
     }
 

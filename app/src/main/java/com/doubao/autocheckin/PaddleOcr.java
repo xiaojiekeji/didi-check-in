@@ -34,7 +34,7 @@ import java.util.Map;
  *      避免把「加油/充电」这类整词切碎导致整词匹配失败。
  *   5) 行排序按行高自适应，不再用固定 36px 刻度。
  *
- * 模型与字典放在 /data/data/<包名>/files/ocr/（data 目录，无 root 改不了），
+ * 模型与字典放在 /data/data/<包名>/files/ocr/（data 目录，其它应用改不了），
  * 首次识别时从 APK assets 解出，之后直接复用。
  */
 final class PaddleOcr {

@@ -113,18 +113,18 @@ app/src/main/java/com/doubao/autocheckin/
 ├─ CheckinAccessibilityService.java   无障碍主引擎：链路状态机、点击、OCR 调用、弹窗判定
 ├─ PaddleOcr.java                     PP-OCRv4 本机推理（det+rec）
 ├─ ScreenOcr.java                     截图 + 切 ROI + 调 OCR 的门面
-├─ Screen.java                        截屏（MediaProjection / root）
+├─ Screen.java                        截屏（MediaProjection）
 ├─ CoordBook.java                     坐标配置：首次学、之后只读，按真实分辨率换算
 ├─ PopupBook.java                     弹窗关闭键特征库
 ├─ License.java                       试用/激活、跨卸载副本、状态文案
 ├─ Records.java                       签到记录 + 局部截图 + 公共目录镜像/回灌
 ├─ PermAuto.java                      用无障碍自动点开系统权限开关
-├─ PermGuard.java / AutoStart.java    权限检测、厂商自启动页
+├─ AutoStart.java                     权限检测、厂商自启动页
 ├─ MainActivity.java                  首页/记录/设置、权限清单弹窗
 ├─ CheckinScheduler.java              每日闹钟与补偿
 ├─ UpdateChecker.java                 版本检查、后台下载、安装
 ├─ LogUploader.java / Mailer.java     日志上传（HTTP / SMTP）
-├─ RootHelper.java / A11yKeeper.java  root 通道、无障碍保活
+├─ A11yKeeper.java                    无障碍保活（全程不使用 root）
 └─ ...                                其余为保活、通知、广播入口等
 ```
 

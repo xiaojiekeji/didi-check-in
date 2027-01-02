@@ -38,22 +38,19 @@
 > 注意：keystore 是跟着公开仓库走的，等于公开的签名密钥（性质接近当年 AOSP 那个公共 debug key）。风险是有人能做出同签名 APK 覆盖安装你的应用；如果介意，可把 keystore 换成 GitHub Actions Secret 存放，但那样 CI 需要额外配置。
 
 
-## root 注入解锁（v1.5.5）
+## 不使用 root，全程无障碍（2.1.417 起）
 
-v1.5.4 把解锁链路做成了「先在无障碍里点数字键，点不动再用坐标手势」，但 NX809J 这类安全锁屏会
-**同时拒绝 ACTION_CLICK 和注入手势**，所以点不动也滑不动。v1.5.5 改成：
+早期版本（v1.5.5）曾把 root 注入当作安全锁屏的主路径：`su -c input keyevent`、`su -c input text <pin>`、
+`su -c wm dismiss-keyguard`。2.1.417 起**整条 root 通道已删除**，软件不再申请、不再探测、不再调用任何 `su`：
 
-1. **先查 root**，能拿到 root 就走 root 主路径（`input` 事件是系统级注入，不受安全锁屏限制）
-2. `su -c input keyevent 224` 唤醒屏幕
-3. `su -c wm dismiss-keyguard` —— 无密码/滑动解锁的机型到这一步就开了
-4. 还锁着就 `su -c input swipe` 上滑露出 PIN 键盘
-5. `su -c input keyevent 13 15 15 15 15 15 66` 一次性发完 688888 + 确认键
-   （用 `input keyevent` 而不是 `input text`：锁屏 PIN 框不是输入框，`input text` 经常一个字符都灌不进去）
-6. 只有 root 不可用时，才退回无障碍点数字键 / 坐标手势
+- 已删除 `RootHelper.java`（su 申请封装）与 `PermGuard.java`（su 授权 / 写系统设置 / 放开 appops）；
+- 配置与授权文件只落**应用私有目录** `files/config`，不再尝试 `/data/system`、`/data/local/tmp` 这类系统目录；
+- 权限自检与一键开启全部走无障碍逐页点系统开关，不借助 root 静默改 appops；
+- 「修改系统设置」相关动作（如自动旋转守护）改用 `Settings.System` 配合 `canWrite` 判断，没有该权限就静默跳过，不报错、不阻断流程；
+- 开机自启、长期保活只靠前台服务 + 闹钟 + 心跳。
 
-**授权要在人在旁边的时候做**：开启无障碍服务后 App 会主动 `su -c id` 探测一次 root，
-这时「超级用户」弹窗就会出来，点「允许」并勾选记住；如果是 7 点锁屏状态下才弹窗，
-没人点得到，那一轮就必然失败。日志里会写明 `root 探测：可用 / 不可用`。
+因此现在**任何机型都不需要 root**，装好、开无障碍即可运行；跨卸载保留试用与记录靠公共目录
+`/sdcard/Documents/didi`（需要「所有文件访问」）+ `Settings.Secure` 键，与 root 无关。
 
 ## 锁屏自动解锁（v1.5.4 修复）
 
@@ -66,7 +63,7 @@ v1.5.4 的解锁顺序改成：
 1. **先上滑锁屏**（时钟页 → 密码键盘），最多滑两次；已经能看到数字键就不滑
 2. 用无障碍节点点数字键（每敲一位都重新取根节点，旧节点输入一位后会失效）
 3. 节点在但点不动（安全锁屏拒绝 `ACTION_CLICK`）→ 用节点 bounds 的坐标 `dispatchGesture` 点击
-4. 还不行 → 设备有 root 就用 `su -c input text <pin>` + `input keyevent 66` 注入
+4. 还不行 → 逐帧 OCR 读出锁屏数字键位置，用坐标手势补点对应数字与确认键
 5. 最后尝试点「确定 / 解锁」，并复查 `isKeyguardLocked()`
 
 另外加了**解锁预算 45 秒**：锁屏超过 45 秒没解开就立刻结束本轮（记录「锁屏未能自动解锁」并交给 5 分钟后的重试），

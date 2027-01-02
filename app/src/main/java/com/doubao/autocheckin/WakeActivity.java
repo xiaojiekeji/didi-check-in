@@ -9,7 +9,7 @@ import android.os.Looper;
 import android.view.WindowManager;
 
 /**
- * 2.1.88：无 root 手机专用的「点亮屏幕 + 请求解锁」界面。
+ * 2.1.88：点亮屏幕 + 请求解锁的界面。
  * 2.1.169：改成「点亮后一直保亮到解锁完」。
  *
  * 息屏实测（809 / NX809J / Android 16）：后台 App 申请的 SCREEN_BRIGHT 唤醒锁只能把设备从

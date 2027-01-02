@@ -19,7 +19,7 @@ import java.util.List;
  *    卸载重装后能回灌，记录不会跟着卸载一起没了；
  * ②「修改系统设置」（WRITE_SETTINGS）：试用/激活起点写进 Settings.System，卸载重装不重新计时成 7 天。
  *
- * <p>执行顺序：有静默 root 就直接 appops 放开（零点击）；没有 root 就由本类打开系统授权页，
+ * <p>执行顺序：由本类打开系统授权页，
  * 靠无障碍节点找开关、点一下、再读回状态校验，两步都成后回到 App 自动校准。</p>
  */
 public final class PermAuto {
@@ -57,19 +57,7 @@ public final class PermAuto {
             Logger.log(ctx, "权限自动开启：可自动开的几项已全开，无需动作");
             return true;
         }
-        // 1）有静默 root：appops 直接放开，不用点任何开关
-        try {
-            String r = PermGuard.grantCorePerms(ctx);
-            if (r != null && r.startsWith("root-off")) {
-                Logger.log(ctx, "权限自动开启：未开启「静默 root」，改走无障碍点击");
-            }
-        } catch (Throwable ignored) {
-        }
-        if (License.canAllFiles(ctx) && License.canWriteSystemSettings(ctx)) {
-            Logger.log(ctx, "权限自动开启：root 已直接授予两项权限");
-            return true;
-        }
-        // 2）没有 root：无障碍逐页点开关
+        // 全程无障碍逐页点开关（软件不使用 root）
         if (CheckinAccessibilityService.getInstance() == null) {
             Logger.log(ctx, "权限自动开启：无障碍服务没在运行，无法自动点开关，改由界面引导");
             return false;

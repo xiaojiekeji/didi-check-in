@@ -1,13 +1,13 @@
 {
-  "versionCode": 485,
-  "versionName": "2.1.416",
-  "url": "https://aka.doubaocdn.com/s/6vg5uqdzWP",
-  "size": 31477838,
-  "sha256": "d5f50cf3d1d85295595a17715227375b5e5fee941f060d9128dd7f4cc6436059",
-  "mirror": "https://aka.doubaocdn.com/s/6vg5uqdzWP",
+  "versionCode": 486,
+  "versionName": "2.1.417",
+  "url": "https://aka.doubaocdn.com/s/ek4YLwS1RV",
+  "size": 31465290,
+  "sha256": "685fc2c6e3416d82c2f394d85536c65b536fab3ff652e3a69b06a75b7d853fd5",
+  "mirror": "https://aka.doubaocdn.com/s/ek4YLwS1RV",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/6vg5uqdzWP"
+    "https://aka.doubaocdn.com/s/ek4YLwS1RV"
   ],
-  "notes": "2.1.416（vc485）：①删除「抓券」整条并行链路（抓券入口/去券页/读券列表/结束回桌面/能源页 OCR 请求等 27 段共 549 行），签到成功后不再 700ms 抖去抓券，直接结束；②删除 fast* 坐标直通死骨架（fastHop/fastRetry/fastWaitingShot/fastUsed/fastChainRunning 等字段与分支）；③能源选择页首次安装的 OCR 目标由「充电就是快」改为「充电」两字，取框中心写配置，之后一律只读配置坐标；④源程序 23,179 → 22,206 行，洁净闸 0 残留。实测 vivo V2313A 1080x2400 清数据全新安装：19:05:46 加油/充电（节点可点容器）→ 19:05:48 首次 OCR 认出「充电」@768,1510 写配置 → 我的（节点）@863,2291（900ms 早补点一次）→ 会员中心（节点）@907,1326 → 签到第 1 天 + 局部卡片图存记录 → 返回 → 优惠券（OCR）@412,894 → 有效期 2027-01-16 → 结束 20.9 秒，记录页新增一行含「充电（OCR 文字）」步骤。",
-  "historyNotes": "2.1.415（vc484）源码 100% 开源化+权限清单常驻+一键后回首页；2.1.412（vc481）权限清单 + 一键开启 + 跨卸载保活；2.1.411（vc480）权限清单弹窗 + 无障碍驱动授权；2.1.410（vc479）权限弹窗 + Settings.System 副本 + reload；2.1.408（vc477）签到记录只截局部卡；2.1.407（vc476）加油/充电点可点容器中心+只认可见节点；2.1.405（vc474）签到卡片位置缓存；2.1.403（vc472）全机型文字节点口径；2.1.402（vc471）签到到达闸/我的页文字特征；2.1.401（vc470）修弹窗识别；2.1.400（vc469）能源页 0 延迟直点与早补点"
+  "notes": "2.1.417（vc486）：①按要求整块删除 root 通道——「root 解锁数字键盘 OCR」相关能力与调用全部移除，软件不再需要 root、一律无障碍模式运行；②删文件 RootHelper.java（su 申请封装）、PermGuard.java（su 授权/写系统设置/appops 放开）；③CheckinAccessibilityService 删 18 个 root/截图键盘方法与 11 个 root 字段，execRoot/execRootQuiet/hasRoot/probeSu/unlockByRoot/requestKeypadOcr/handleRequestKeypadOcr38,39/captureScreenForCoupon/learnKeypadPoints/typePinByLearnedKeys/clickUnlockConfirm 等全部移除；④配置与授权文件只落应用私有 files/config，不再尝试 /data/system、/data/local/tmp；⑤「静默 root」勾选、root 状态按钮、root 权限行及布局控件全部删除；⑥自动旋转守护与 Dozing 判定改用 Settings.System + PowerManager（无权限则静默跳过）；⑦README/docs 同步「不需要 root」口径；⑧源程序 22,206 → 21,008 行（35 个文件），洁净闸 0 残留。实测 vivo V2313A 1080x2400 清数据全新安装：19:20:16 起跑 → 加油/充电（节点可点容器）→ 能源页 OCR 认出「充电」写配置 → 我的（节点 @863,2291，900ms 早补点一次）→ 会员中心（节点）→ 签到第 1 天 + 局部卡片图 → 返回 → 优惠券（OCR @412,894）→ 有效期 2027-01-16 → 结束 20.726 秒；红魔 NX809J 锁屏态实测：无 root 不再走 su 硬解，改为节点+逐帧 OCR，未填锁屏密码时 10 次后按设计结束并提示填密码，无乱点。",
+  "historyNotes": "2.1.416（vc485）删抓券并行链路+能源页 OCR 目标改「充电」；2.1.415（vc484）源码 100% 开源化+权限清单常驻+一键后回首页；2.1.412（vc481）权限清单 + 一键开启 + 跨卸载保活；2.1.411（vc480）权限清单弹窗 + 无障碍驱动授权；2.1.410（vc479）权限弹窗 + Settings.System 副本 + reload；2.1.408（vc477）签到记录只截局部卡；2.1.407（vc476）加油/充电点可点容器中心+只认可见节点；2.1.405（vc474）签到卡片位置缓存；2.1.403（vc472）全机型文字节点口径；2.1.402（vc471）签到到达闸/我的页文字特征；2.1.401（vc470）修弹窗识别；2.1.400（vc469）能源页 0 延迟直点与早补点"
 }
