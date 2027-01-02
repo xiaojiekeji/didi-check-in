@@ -1,8 +1,8 @@
 {
-  "versionCode": 499,
-  "versionName": "2.1.430",
-  "url": "https://aka.doubaocdn.com/s/duVS2NB52U",
-  "size": 31465374,
-  "sha256": "b8d94edd13ee28b176c9fca3b5b063f40298520c21addfc991b99a3268bcd931",
-  "notes": "2.1.430：所有文件访问升为硬闸（未开不许开始签到，定时/远程/续跑同样拦），记录页显示授权副本落盘时间"
+  "versionCode": 500,
+  "versionName": "2.1.431",
+  "url": "https://aka.doubaocdn.com/s/TqBYNGIkQV",
+  "size": 31469470,
+  "sha256": "4a60a7ad1fdb825d08276a980d79ed8ad1954be4e42174e6a83809c57271dd72",
+  "notes": "2.1.431：首页整页不再截图/OCR，只读控件树——先按节点关弹窗，同一帧按节点文字点「加油/充电」可点容器；停留 15 秒兜底照旧"
 }

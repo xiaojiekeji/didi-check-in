@@ -10,8 +10,8 @@ android {
         applicationId "com.doubao.autocheckin"
         minSdk 26
         targetSdk 34
-        versionCode 499
-        versionName "2.1.430"
+        versionCode 500
+        versionName "2.1.431"
         // 只打 arm64：手机（NX809J/NX769J 等）都是 arm64-v8a，省掉其他 ABI 的 30MB
         ndk {
             abiFilters 'arm64-v8a'

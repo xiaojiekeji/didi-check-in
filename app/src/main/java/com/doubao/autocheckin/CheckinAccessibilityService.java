@@ -357,6 +357,13 @@ public class CheckinAccessibilityService extends AccessibilityService {
                             .postDelayed(CheckinAccessibilityService.this.tick, 150L);
                     return;
                 }
+                // 2.1.431（用户口径）：打开滴滴后到「加油/充电」跳走之前这一段（ST_OPEN / ST_OWNER），
+                // 整页不截图、不跑 OCR —— 一律只读控件树：先看有没有关闭节点（有就关掉弹窗），
+                // 同一帧再按节点文字找到「加油/充电」的可点容器下发 ACTION_CLICK。
+                if (CheckinAccessibilityService.this.stage == 1 || CheckinAccessibilityService.this.stage == 2) {
+                    CheckinAccessibilityService.this.homeNodeTick();
+                    return;
+                }
                 // 判收工后正在截图收尾（对齐+截图+裁剪+存图），这期间不再起新的整屏 OCR，
                 // 免得白烧 1~2 帧（每帧约 2.3 秒）。
                 if (CheckinAccessibilityService.this.shotPending) {
@@ -1424,10 +1431,117 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
 
-    private void doOwner(List<ScreenOcr.Word> list, long j) {
-        // 2.1.369（用户口径·方案A）：\(	ext{加油/充电}\) 在「打车首页 / 充电首页」两种页面上位置不同
-        //（783,1780 vs 838,1991），学到的固定坐标重启后必点空，这一步改为每帧按节点中心直接点，不读也不写配置。
-        flowNodeTapLive("加油/充电", TX_FUEL, ST_CHARGE, j);
+    /**
+     * 2.1.431（用户口径）：首页这一段彻底不用 OCR —— 每次 tick 只读控件树做两件事：
+     * ① 判断有没有弹窗：树里有可见的关闭节点（× / ✕ / ✖ / 关闭 / 跳过 / 知道了）就 ACTION_CLICK 关掉；
+     * ② 同一帧继续按节点文字「加油/充电」找到最近的可点容器，ACTION_CLICK 打开（等于点它自己的超链接）。
+     * 不再截图、不再 det+rec、不再走「弹窗盘点 / 主线页 / 白页」这些 OCR 判据；
+     * 页面迟迟不动仍然只认一条兜底：本阶段停留超过 15 秒 → 结束滴滴进程从头重跑。
+     */
+    private void homeNodeTick() {
+        long now = System.currentTimeMillis();
+        if (!this.busy) {
+            return;
+        }
+        if (this.stage == ST_OPEN) {
+            this.stage = ST_OWNER;
+            this.stageStart = now;
+            Logger.log(this, "首页节点模式：进入「找首页加油/充电」，本页不跑 OCR，只看控件树");
+        }
+        if (this.stageStart > 0 && now - this.stageStart > PAGE_STAY_TIMEOUT_MS) {
+            timeoutRestart("阶段「找首页加油/充电」按节点模式停留超过 15 秒没有推进", now);
+            return;
+        }
+        // ① 弹窗：只认控件树里的关闭节点
+        android.view.accessibility.AccessibilityNodeInfo closeNode = findHomeCloseNode();
+        if (closeNode != null) {
+            android.graphics.Rect cr = new android.graphics.Rect();
+            closeNode.getBoundsInScreen(cr);
+            String what = nodeLabel(closeNode);
+            boolean ok = performClick(closeNode);
+            Logger.log(this, "首页弹窗：控件树里认到关闭节点「" + what + "」["
+                    + cr.left + "," + cr.top + "][" + cr.right + "," + cr.bottom + "] ACTION_CLICK=" + ok
+                    + "，同一帧接着点「加油/充电」");
+            this.closeCount++;
+            this.stageStart = System.currentTimeMillis();
+            this.nextDelay = 120L;
+        }
+        // ② 入口：按节点文字找可点容器，直接下发 ACTION_CLICK（不计算、不下发任何坐标手势）
+        flowNodeTapLive("加油/充电", TX_FUEL, ST_CHARGE, System.currentTimeMillis());
+        if (this.busy && (this.stage == ST_OPEN || this.stage == ST_OWNER)) {
+            long delay = this.nextDelay > 0 ? this.nextDelay : 200L;
+            this.handler.postDelayed(this.tick, delay);
+        }
+    }
+
+    /** 2.1.431：首页弹窗只看控件树 —— 返回本帧可见的「关闭」类节点，找不到返回 null。 */
+    private android.view.accessibility.AccessibilityNodeInfo findHomeCloseNode() {
+        android.view.accessibility.AccessibilityNodeInfo best = null;
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                return null;
+            }
+            int[] scr = realScreen();
+            java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+            stack.push(root);
+            int guard = 0;
+            while (!stack.isEmpty() && guard++ < 400) {
+                android.view.accessibility.AccessibilityNodeInfo n = stack.pop();
+                if (n == null) {
+                    continue;
+                }
+                String key = normalizeKeyText(n.getText());
+                if (key.isEmpty()) {
+                    CharSequence cd = n.getContentDescription();
+                    key = cd == null ? "" : cd.toString().replace(" ", "").trim();
+                }
+                boolean hit = key.equals("×") || key.equals("✕") || key.equals("✖")
+                        || key.equals("X") || key.equals("x")
+                        || key.equals("关闭") || key.equals("关闭广告") || key.equals("关闭此广告")
+                        || key.equals("跳过") || key.equals("跳过广告")
+                        || key.equals("知道了") || key.equals("我知道了");
+                if (hit && n.isVisibleToUser()) {
+                    android.graphics.Rect r = new android.graphics.Rect();
+                    n.getBoundsInScreen(r);
+                    if (r.width() > 0 && r.height() > 0 && r.width() < scr[0] * 0.3f && r.height() < scr[1] * 0.12f
+                            && r.centerY() < scr[1] * 0.55f) {
+                        if (best == null || r.centerY() < screenTopOf(best)) {
+                            best = n;
+                        }
+                    }
+                }
+                for (int i = n.getChildCount() - 1; i >= 0; i--) {
+                    android.view.accessibility.AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch != null) {
+                        stack.push(ch);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Logger.log(this, "首页弹窗节点扫描失败：" + t);
+        }
+        return best;
+    }
+
+    private int screenTopOf(android.view.accessibility.AccessibilityNodeInfo n) {
+        android.graphics.Rect r = new android.graphics.Rect();
+        n.getBoundsInScreen(r);
+        return r.centerY();
+    }
+
+    /** 节点用于日志的文字：先 text，再 contentDescription，都没有就报类名。 */
+    private String nodeLabel(android.view.accessibility.AccessibilityNodeInfo n) {
+        String t = normalizeKeyText(n.getText());
+        if (!t.isEmpty()) {
+            return t;
+        }
+        CharSequence cd = n.getContentDescription();
+        if (cd != null && cd.length() > 0) {
+            return cd.toString().trim();
+        }
+        CharSequence cn = n.getClassName();
+        return cn == null ? "无文字节点" : cn.toString();
     }
 
     /** 每帧按控件树节点取中心直接点；节点不在就不点（页面没到），不读配置、不写配置。 */
@@ -6512,12 +6626,10 @@ public class CheckinAccessibilityService extends AccessibilityService {
                     }
                     switch (this.stage) {
                         case 1:
-                            this.stage = 2;
-                            this.stageStart = currentTimeMillis;
-                            doOwner(list, currentTimeMillis);
-                            return;
                         case 2:
-                            doOwner(list, currentTimeMillis);
+                            // 2.1.431（用户口径）：首页只走控件树，这一分支理论上到不了（tick 里已先分流），
+                            // 真到了也回到节点模式，不再用 OCR 结果做任何首页判断。
+                            homeNodeTick();
                             return;
                         case 3:
                             doCharge(list, currentTimeMillis);
