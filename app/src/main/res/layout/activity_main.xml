@@ -413,8 +413,18 @@
                 </LinearLayout>
 
 
-                
+                <!-- 2.1.430：跨卸载授权副本的落盘情况 -->
+                <TextView
+                    android:id="@+id/tvLicCopy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="授权副本：—"
+                    android:textColor="#6B7280"
+                    android:textSize="12sp" />
 
+                
 
 
 <LinearLayout

@@ -8438,6 +8438,13 @@ public class CheckinAccessibilityService extends AccessibilityService {
         if (!Config.isEnabled(this) && z) {
             Logger.log(this, "自动签到开关是关的，但本次是" + str + "（用户手动点），照常执行");
         }
+        // 2.1.430（用户口径）：所有文件访问是硬闸——这条对定时任务、远程触发、掉线续跑一视同仁。
+        // 没开就不跑：本轮写不进 Documents 副本，卸载重装时等于没备份。
+        if (Build.VERSION.SDK_INT >= 30 && !License.canPublic()) {
+            Logger.log(this, "所有文件访问没开，硬闸拦住本次「" + str + "」（不会跑流程，也不会乱点）");
+            Toast.makeText(this, "未开「所有文件访问」，本次不执行签到：请到首页点「去开启」后重试", Toast.LENGTH_LONG).show();
+            return;
+        }
         License.State state = License.state(this);
         if (!state.canRun()) {
             Logger.log(this, "授权未通过（" + state.desc() + "，机器码 " + state.machine + "，识别号 " + state.idCode + "），跳过本次" + str);

@@ -82,6 +82,35 @@ public final class License {
         return canPublic();
     }
 
+    /**
+     * 2.1.430：公共副本（Documents/didi/didi_license.dat）最后一次写入的时间戳，没写过返回 0。
+     * 记录页要显示「授权副本：Documents 已于 HH:mm 备份」，就是这个值。
+     */
+    public static long publicCopyTime() {
+        try {
+            File pub = new File(PUBLIC_FILE);
+            if (!pub.exists()) {
+                return 0L;
+            }
+            return pub.lastModified();
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    /** 2.1.430：记录页一行文案——跨卸载副本到底有没有、什么时候写的。 */
+    public static String publicCopyDesc(Context c) {
+        if (Build.VERSION.SDK_INT >= 30 && !canPublic()) {
+            return "授权副本：未开「所有文件访问」，本次无法备份到 Documents（卸载重装会按系统设置里的老记录算）";
+        }
+        long t = publicCopyTime();
+        if (t <= 0) {
+            return "授权副本：Documents/didi 还没写过（下一次刷新授权记录时会写）";
+        }
+        String hm = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(new java.util.Date(t));
+        return "授权副本：Documents/didi 已于 " + hm + " 备份";
+    }
+
     public static void askAllFilesAccess(Context c) {
         try {
             if (Build.VERSION.SDK_INT >= 30) {

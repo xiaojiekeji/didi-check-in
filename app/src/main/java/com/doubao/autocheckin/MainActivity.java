@@ -103,6 +103,8 @@ public class MainActivity extends Activity {
     private TextView tvRunDesc;
     private TextView tvPermList;
     private TextView tvRunVer;
+    /** 2.1.430：记录页顶部「授权副本：Documents 已于 HH:mm 备份」。 */
+    private TextView tvLicCopy;
     private TextView tvPermAcc;
     private TextView tvPermBatt;
     private TextView tvPermNotify;
@@ -334,6 +336,7 @@ public class MainActivity extends Activity {
         tvRunDesc = findViewById(R.id.tvRunDesc);
         tvPermList = findViewById(R.id.tvPermList);
         tvRunVer = findViewById(R.id.tvRunVer);
+        tvLicCopy = findViewById(R.id.tvLicCopy);
         tvPermAcc = findViewById(R.id.tvPermAcc);
         tvPermBatt = findViewById(R.id.tvPermBatt);
         tvPermNotify = findViewById(R.id.tvPermNotify);
@@ -1256,8 +1259,10 @@ public class MainActivity extends Activity {
         pl.append(overlayOk ? "✓ " : "○ ")
                 .append("显示在其他应用上层（建议开启，用于后台拉起滴滴）\n");
         pl.append("✓ ").append("配置存储（").append(Pub.status(this)).append("）");
+        // 2.1.430（用户口径）：所有文件访问从「可选」升为硬闸——没开不许开始签到，
+        // 因为这是无 root 版本唯一还能写的跨卸载副本（Settings.System 本机写不进、Settings.Secure 需系统签名）。
         boolean allOk = Build.VERSION.SDK_INT < 30 || License.canPublic();
-        pl.append("\n").append(allOk ? "✓ " : "○ ").append("所有文件访问（可选，防卸载重装后试用被重置）");
+        pl.append("\n").append(allOk ? "✓ " : "✗ ").append("所有文件访问（必需，跨卸载备份授权记录）");
         if (tvPermList != null) {
             tvPermList.setText(pl.toString());
         }
@@ -1281,8 +1286,9 @@ public class MainActivity extends Activity {
             tvPermStore.setTextColor(COLOR_STATE_BLUE);
             tvPermStore.setOnClickListener(v -> toast(Pub.where(this)));
         }
-        // 2.1.88：只有「无障碍」和「电池优化」是必需的
-        int need = (on ? 0 : 1) + (ignoring ? 0 : 1);
+        refreshLicCopy();
+        // 2.1.88：无障碍、电池优化必需；2.1.430 起「所有文件访问」也算必需项
+        int need = (on ? 0 : 1) + (ignoring ? 0 : 1) + (allOk ? 0 : 1);
         if (tvRunState != null) {
             tvRunState.setOnClickListener(v -> openPaywall());
             // 2.1.95（用户口径）：这一行永远显示授权状态词（试用中 / 月卡会员 / 年卡会员 / 未激活），
@@ -1302,7 +1308,12 @@ public class MainActivity extends Activity {
                 } else {
                     tvRunDesc.setText("还有 " + need + " 项必要权限未授予，点这里去设置页补齐");
                     tvRunDesc.setTextColor(COLOR_WARN);
-                    tvRunDesc.setOnClickListener(v -> switchTab(TAB_SETTINGS));
+                    if (!allOk) {
+                        // 2.1.430：所有文件访问 是硬闸，点一下直接进系统的「所有文件访问」页
+                        tvRunDesc.setOnClickListener(v -> License.askAllFilesAccess(MainActivity.this));
+                    } else {
+                        tvRunDesc.setOnClickListener(v -> switchTab(TAB_SETTINGS));
+                    }
                     tvRunDesc.setVisibility(TextView.VISIBLE);
                 }
             }
@@ -1987,6 +1998,15 @@ public class MainActivity extends Activity {
     }
 
     private void runNow(String source, boolean healed) {
+        // 2.1.430（用户口径）：所有文件访问是硬闸——没开就不许开始签到，
+        // 否则本轮写不进 Documents 副本，卸载重装等于白跑。
+        if (Build.VERSION.SDK_INT >= 30 && !License.canPublic()) {
+            Logger.log(this, "所有文件访问没开，硬闸拦住本次「" + source + "」，先去开权限");
+            toast("请先开启「所有文件访问」：跨卸载备份授权记录只靠它，没开不能开始签到");
+            License.askAllFilesAccess(this);
+            refreshStatus();
+            return;
+        }
         CheckinAccessibilityService svc = CheckinAccessibilityService.getInstance();
         if (svc == null || !isAccessibilityOn()) {
             if (!healed) {
@@ -2114,12 +2134,25 @@ public class MainActivity extends Activity {
         if (tab == TAB_RECORDS) {
             // 2.1.223：内容没变就复用已有列表，切页瞬开（之前每次切页都重建 30 行 + 解码缩略图）
             loadRecordsIfChanged();
+            // 2.1.430：进来先刷一次授权副本落盘时间
+            refreshLicCopy();
         } else if (tab == TAB_SETTINGS) {
             loadLogIfChanged();
         } else {
             refreshStatus();
             refreshToday();
         }
+    }
+
+    /** 2.1.430：记录页顶部那行「授权副本：Documents 已于 HH:mm 备份」。 */
+    private void refreshLicCopy() {
+        if (tvLicCopy == null) {
+            return;
+        }
+        String desc = License.publicCopyDesc(this);
+        tvLicCopy.setText(desc);
+        boolean ok = Build.VERSION.SDK_INT < 30 || License.canPublic();
+        tvLicCopy.setTextColor(ok && License.publicCopyTime() > 0 ? COLOR_MUTED : COLOR_WARN);
     }
 
     private void tintTab(ImageView iv, TextView tv, boolean on) {
