@@ -148,6 +148,11 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private int blackFrameRetry;
     private volatile boolean busy;
     private int chargeIdleWait;
+    /** 2.1.432：等能源选择页画出来时，日志节流用的已等待毫秒数（不打重复日志）。 */
+    private long chargeWaitLogAt;
+    /** 2.1.434：首页阶段「滴滴没到前台」的再拉起节流时刻与次数。 */
+    private long homeLaunchWaitAt;
+    private int homeLaunchRetries;
     private int closeCount;
     private boolean finishedOnce;
     private Handler handler;
@@ -329,19 +334,23 @@ public class CheckinAccessibilityService extends AccessibilityService {
                     (CheckinAccessibilityService.this).handler.postDelayed(this, (CheckinAccessibilityService.this).settleUntil - currentTimeMillis);
                     return;
                 }
-                // 2.1.364（用户口径）：「加油/充电」点完直接点「充电」坐标 —— 这一步不跑整屏 OCR，
-                // 只用无障碍节点树（几毫秒）确认「选择能源类型」这一屏出来了，然后读配置坐标点一次，最多等 2.6 秒。
+                // 2.1.432（用户口径・真机日志修乱点）：「加油/充电」用 ACTION_CLICK 跳走后，跳转要几百毫秒才画完，
+                // 这段窗口里整屏还是滴滴首页 —— 旧版在这里 0 延迟直点「充电」配置坐标，等于点在首页上
+                // （真机日志 21:00:54 就点进了首页其它卡片，最后卡死重跑）。
+                // 现在改成：只在控件树认出能源选择页这一屏（标题「加油充电」、且首页宫格「加油/充电」已消失）之后，
+                // 才读配置坐标点一次；认不出来就一直等，最多等到本阶段 15 秒超时结束滴滴重跑，中途绝不盲点。
                 if (CheckinAccessibilityService.this.stage == 3 && CheckinAccessibilityService.this.pendingChargeAt > 0) {
                     long nowC = System.currentTimeMillis();
+                    CheckinAccessibilityService.this.lastTickAt = nowC;
                     boolean ready = CheckinAccessibilityService.this.energyPageByTree();
                     long waited = nowC - CheckinAccessibilityService.this.pendingChargeAt;
-                    if (ready || waited >= 2600L) {
+                    if (ready) {
                         CheckinAccessibilityService.this.pendingChargeAt = 0L;
                         int[] rsC = CheckinAccessibilityService.this.realScreen();
                         int[] pxC = CoordBook.getPx(CheckinAccessibilityService.this, A_ENERGY_CHARGE, rsC[0], rsC[1]);
                         if (pxC != null) {
-                            Logger.log(CheckinAccessibilityService.this, "「加油/充电」点完直接点「充电」配置坐标 @"
-                                    + pxC[0] + "," + pxC[1] + "（不做文字识别、不管渲染，节点树认页=" + ready + "，等了 " + waited + "ms）");
+                            Logger.log(CheckinAccessibilityService.this, "能源选择页已到（控件树认到标题「加油充电」），直接点「充电」配置坐标 @"
+                                    + pxC[0] + "," + pxC[1] + "（只点一次，不补点；等了 " + waited + "ms）");
                             CheckinAccessibilityService.this.tapPoint(pxC[0], pxC[1], "能源选择页「充电」");
                             CheckinAccessibilityService.this.markChainMode("充电", "坐标");
                             CheckinAccessibilityService.this.enter(4, nowC);
@@ -349,12 +358,26 @@ public class CheckinAccessibilityService extends AccessibilityService {
                                     .postDelayed(CheckinAccessibilityService.this.tick, 40L);
                             return;
                         }
-                        (CheckinAccessibilityService.this).handler
-                                .postDelayed(CheckinAccessibilityService.this.tick, 40L);
+                        Logger.log(CheckinAccessibilityService.this, "本机还没有「充电」配置坐标，无法点这一步");
+                        CheckinAccessibilityService.this.pendingChargeAt = 0L;
+                        CheckinAccessibilityService.this.timeoutRestart("「充电」配置坐标缺失", nowC);
                         return;
                     }
+                    if (waited >= CheckinAccessibilityService.PAGE_STAY_TIMEOUT_MS) {
+                        CheckinAccessibilityService.this.pendingChargeAt = 0L;
+                        CheckinAccessibilityService.this.timeoutRestart("能源选择页按控件树停留超过 15 秒没有认出来（不盲点坐标）", nowC);
+                        if (CheckinAccessibilityService.this.busy) {
+                            CheckinAccessibilityService.this.handler.postDelayed(CheckinAccessibilityService.this.tick, 700L);
+                        }
+                        return;
+                    }
+                    if (waited - CheckinAccessibilityService.this.chargeWaitLogAt > 1000L) {
+                        CheckinAccessibilityService.this.chargeWaitLogAt = waited;
+                        Logger.log(CheckinAccessibilityService.this, "能源选择页还没画出来（控件树里没有标题「加油充电」），"
+                                + "这一帧不点坐标，等下一帧（已等 " + waited + "ms）");
+                    }
                     (CheckinAccessibilityService.this).handler
-                            .postDelayed(CheckinAccessibilityService.this.tick, 150L);
+                            .postDelayed(CheckinAccessibilityService.this.tick, 120L);
                     return;
                 }
                 // 2.1.431（用户口径）：打开滴滴后到「加油/充电」跳走之前这一段（ST_OPEN / ST_OWNER），
@@ -1278,6 +1301,11 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
             ArrayList<AccessibilityNodeInfo> nodes = new ArrayList<>();
             collectNodes(root, nodes, 0);
+            // 2.1.432（真机控件树实测）：能源选择页是 H5，正文「选择能源类型 / 加油 / 充电」全画在图片里，
+            // 控件树里一个文字节点都没有；这一屏唯一稳定的原生文字是标题栏「加油充电」（无斜杠）。
+            // 首页宫格写的是「加油/充电」（带斜杠），两者靠斜杠区分，所以有标题且没有宫格文字才算到了这一页。
+            boolean hasTitle = false;
+            boolean hasHomeEntry = false;
             for (AccessibilityNodeInfo n : nodes) {
                 if (n == null) {
                     continue;
@@ -1290,41 +1318,17 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 if (str.contains("选择能源类型") || str.contains("充电就是快") || str.contains("加油真便宜")) {
                     return true;
                 }
+                if (str.equals("加油充电")) {
+                    hasTitle = true;
+                }
+                if (str.equals("加油/充电") || str.equals("加油／充电")) {
+                    hasHomeEntry = true;
+                }
             }
+            return hasTitle && !hasHomeEntry;
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    /**
-     * 2.1.380（用户口径）：能源选择页是 H5，控件树里常常一个文字节点都没有，只按节点判会把「充电就是快」卡死。
-     * 这里用本帧弹窗识别那一趟已经跑出来的 OCR 结果当「到没到这一页」的放行判据 —— 不额外识别、
-     * 不参与取坐标（取坐标仍然只读配置里的 mine/charge 坐标），只是挡掉"页面还没切完就点"的吞点击。
-     */
-    private boolean energyPageByWords(List<ScreenOcr.Word> list) {
-        if (list == null || list.isEmpty()) {
-            return false;
-        }
-        for (ScreenOcr.Word w : list) {
-            if (w == null || w.text == null) {
-                continue;
-            }
-            String t = w.text.replace(" ", "").replace("\u3000", "").trim();
-            if (t.contains("选择能源类型") || t.contains("充电就是快") || t.contains("加油真便宜")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 2.1.364（用户口径）：本机已有「充电」坐标时，点完「加油/充电」就挂牌「直接点充电」，由 tick 去执行。 */
-    private void armImmediateChargeTap(long j) {
-        if (CoordBook.has(this, A_ENERGY_CHARGE)) {
-            this.pendingChargeAt = j;
-            Logger.log(this, "已挂牌：点完「加油/充电」直接点「充电」配置坐标（这一步不跑 OCR，只读坐标）");
-        } else {
-            this.pendingChargeAt = 0L;
-        }
     }
 
     private void doCharge(List<ScreenOcr.Word> list, long j) {
@@ -1443,6 +1447,10 @@ public class CheckinAccessibilityService extends AccessibilityService {
         if (!this.busy) {
             return;
         }
+        // 2.1.432（真机日志修「主循环卡住」误杀）：看门狗只认 OCR 帧的时间戳，首页纯节点模式不出 OCR 帧，
+        // 于是每 12 秒被判一次「主循环卡住」并重新拉起滴滴（21:05:29 / 21:05:41 就是这样把这一轮搅乱的）。
+        // 节点模式的每一帧同样是「这一帧动了」，照样打时间戳。
+        this.lastTickAt = now;
         if (this.stage == ST_OPEN) {
             this.stage = ST_OWNER;
             this.stageStart = now;
@@ -1450,9 +1458,55 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         if (this.stageStart > 0 && now - this.stageStart > PAGE_STAY_TIMEOUT_MS) {
             timeoutRestart("阶段「找首页加油/充电」按节点模式停留超过 15 秒没有推进", now);
+            // 2.1.434：onAccessibilityEvent 是空实现，tick 全靠自己排 —— 这里 return 掉就再也没人排下一帧
+            // （真机 21:11:28 超时重跑后整段没有帧，只剩看门狗每 12 秒空拉一次滴滴）。重跑后继续自己转。
+            if (this.busy) {
+                this.handler.postDelayed(this.tick, 700L);
+            }
             return;
         }
-        // ① 弹窗：只认控件树里的关闭节点
+        // ① 2.1.434（真机日志修「空等 15 秒」）：vivo 会把「后台 startActivity」静默丢掉 ——
+        // 真机上第一次拉起滴滴时屏幕还停在桌面，接着 15 秒里读不到首页节点，于是被判超时重跑（21:11:16 现场截图就是桌面）。
+        // 这里每帧读一次前台包名（控件树根节点的包名）：不是滴滴就每 1.5 秒再拉一次，
+        // 并把 15 秒计时重新起算（等启动的时间不算「页面卡住」）；连续 8 次还拉不起来才按超时重跑。
+        String fg = "";
+        try {
+            android.view.accessibility.AccessibilityNodeInfo winRoot = getRootInActiveWindow();
+            if (winRoot != null && winRoot.getPackageName() != null) {
+                fg = winRoot.getPackageName().toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!fg.isEmpty() && !fg.equals(this.pkg)) {
+            if (this.homeLaunchWaitAt == 0L) {
+                this.homeLaunchWaitAt = now;
+            }
+            if (now - this.homeLaunchWaitAt >= 1500L) {
+                this.homeLaunchWaitAt = now;
+                this.stageStart = now;
+                this.homeLaunchRetries++;
+                if (this.homeLaunchRetries > 8) {
+                    this.homeLaunchRetries = 0;
+                    timeoutRestart("首页阶段连续 8 次都没把滴滴拉到前台（前台一直是「" + fg + "」）", now);
+                    if (this.busy) {
+                        this.handler.postDelayed(this.tick, 600L);
+                    }
+                    return;
+                }
+                Logger.log(this, "首页节点模式：前台还是「" + fg + "」不是滴滴，重新拉起一次"
+                        + "（后台 startActivity 会被系统静默丢掉，第 " + this.homeLaunchRetries + " 次重拉）");
+                launchTarget();
+            }
+            this.nextDelay = 200L;
+            if (this.busy) {
+                this.handler.postDelayed(this.tick, 200L);
+            }
+            return;
+        }
+        if (!fg.isEmpty()) {
+            this.homeLaunchWaitAt = 0L;
+        }
+        // ② 弹窗：只认控件树里的关闭节点
         android.view.accessibility.AccessibilityNodeInfo closeNode = findHomeCloseNode();
         if (closeNode != null) {
             android.graphics.Rect cr = new android.graphics.Rect();
@@ -1468,7 +1522,8 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
         // ② 入口：按节点文字找可点容器，直接下发 ACTION_CLICK（不计算、不下发任何坐标手势）
         flowNodeTapLive("加油/充电", TX_FUEL, ST_CHARGE, System.currentTimeMillis());
-        if (this.busy && (this.stage == ST_OPEN || this.stage == ST_OWNER)) {
+        // 点完入口后 stage 变成 3（等能源页），主循环要接着自己转，否则没有 OCR 帧、也没人再排 tick。
+        if (this.busy && (this.stage == ST_OPEN || this.stage == ST_OWNER || this.stage == ST_CHARGE)) {
             long delay = this.nextDelay > 0 ? this.nextDelay : 200L;
             this.handler.postDelayed(this.tick, delay);
         }
@@ -1548,8 +1603,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
     /** 2.1.372：上一帧拿到的节点中心，用来确认坐标「定格」了才点（首页刚渲染时节点位置会漂）。 */
     private int liveNodeX = 0;
     private int liveNodeY = 0;
-    /** 2.1.399：本轮「充电就是快」0 延迟那一下被吞后的补点是否已用过（每轮最多一次）。 */
-    private boolean energyRetapDone = false;
 
     private void flowNodeTapLive(String label, String[] names, int next, long now) {
         // 2.1.429（用户口径·真机日志）：这一步彻底不走坐标点击 —— 在控件树里找到文字节点，
@@ -1676,26 +1729,25 @@ public class CheckinAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * 2.1.399（用户口径）：新能源选择页没有弹窗 —— 点完「加油/充电」不再起整屏 OCR、不做弹窗识别与判定、
-     * 也不做到达判定，直接读配置坐标点「充电就是快」，下发间隔就是 0（不做任何页面判定、不加等待）。
+     * 2.1.432（用户口径・真机日志修乱点）：「加油/充电」刚用 ACTION_CLICK 跳走时，整屏还是滴滴首页，
+     * 页面要几百毫秒才画完 —— 旧版在这里 0 延迟直点「充电」配置坐标，实际点在了首页别的卡片上
+     * （真机 21:00:54 就点进首页其它入口，之后卡到超时重跑）。现在这里只挂牌：
+     * 挂 stage=3 + pendingChargeAt，由 tick 每帧用控件树认「能源选择页这一屏」，认出来了才点一次配置坐标。
+     * 本方法不下发任何点击，也不加坐标校验。
      */
     private boolean chainEnergyChargeNow(long tapAt) {
         int[] scr = realScreen();
         int[] px = CoordBook.getPx(this, A_ENERGY_CHARGE, scr[0], scr[1]);
         if (px == null) {
-            Logger.log(this, "首次安装：本机还没有「充电就是快」坐标，这一轮先用 OCR 学一次坐标（之后一律只读配置）");
+            Logger.log(this, "本机还没有「充电」配置坐标，这一步不走坐标；等超时重跑后重新学");
             return false;
         }
-        markChainMode("充电就是快", "坐标");
-        Logger.log(this, "「充电就是快」紧接上一下直接点配置坐标 @" + px[0] + "," + px[1]
-                + "（能源选择页不看弹窗、不做到达判定，0 延迟：下发间隔 "
-                + (System.currentTimeMillis() - tapAt) + "ms）");
-        tapPoint(px[0], px[1], "「充电就是快」（配置坐标，0 延迟）");
-        enter(ST_MINE, System.currentTimeMillis());
-        // 2.1.399：0 延迟那一下常被页面动画吞（实测 47~59ms 时控件树还没跟上，点击落空）。
-        // 这里挂两次复检（1200ms / 2400ms），只看控件树里有没有底栏「我的」节点（几毫秒，不做 OCR、不做页面判定），
-        // 没有就按同一配置坐标补点 —— 把这 2~3 秒的整帧等待省掉，不点别处、坐标不变。
-        scheduleEnergyRetry(px[0], px[1], 1200L, 1);
+        this.chargeWaitLogAt = 0L;
+        enter(ST_CHARGE, tapAt);
+        this.pendingChargeAt = tapAt;
+        markChainMode("充电", "坐标");
+        Logger.log(this, "「加油/充电」已 ACTION_CLICK 跳走，挂牌等能源选择页画出来再点「充电」配置坐标 @"
+                + px[0] + "," + px[1] + "（不在首页盲点，到页只点一次、不补点）");
         return true;
     }
 
@@ -1731,35 +1783,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
         }
         return false;
-    }
-
-    private void scheduleEnergyRetry(final int fx, final int fy, final long delayMs, final int round) {
-        this.handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (!busy || paused || stage != ST_MINE) {
-                    return;
-                }
-                // 2.1.400（用户口径·防链路外点击）：刚关过弹窗（宽限期内）且这一帧已经不是能源选择页，
-                // 说明页面已经换过了，之前为能源选择页排的补点再去点 763,1593 就是往站列表/我的页上乱点一下。
-                // 注意：如果这一帧仍是能源选择页（弹窗浮层压在能源页上、关掉后还在这一页），补点必须照发，
-                // 否则页面点不动只能等 15 秒超时重跑（2.1.400 第一版就是这样把 00:49:53 那几轮卡住的）。
-                if (System.currentTimeMillis() < postCloseGraceUntil && !energyPageWordsOnFrame()) {
-                    Logger.log(CheckinAccessibilityService.this, "「充电就是快」第 " + round
-                            + " 次早补点：刚关过弹窗、本帧已经不是能源选择页，跳过这次补点（不做链路外点击）");
-                    return;
-                }
-                if (nodeExact(TX_MINE) != null) {
-                    return;
-                }
-                Logger.log(CheckinAccessibilityService.this, "「充电就是快」第 " + round
-                        + " 次早补点（" + delayMs + "ms 后底栏「我的」还没出现）@" + fx + "," + fy);
-                tapRetrySameSpot(fx, fy, "能源选择页「充电」（早补点" + round + "）");
-                if (round < 2) {
-                    scheduleEnergyRetry(fx, fy, 1200L, round + 1);
-                }
-            }
-        }, delayMs);
     }
 
     private void doSign(List<ScreenOcr.Word> list, long j) {
@@ -4565,6 +4588,8 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 }, 700L);
             }
             this.relaunchTries = 0;
+        this.homeLaunchRetries = 0;
+        this.homeLaunchWaitAt = 0L;
         }
     }
 
@@ -5915,7 +5940,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.signDay = 0;
         this.liveNodeX = 0;
         this.liveNodeY = 0;
-        this.energyRetapDone = false;
         this.backDeniedCount = 0;
         this.backAllowedForMemberCenter = false;
     }
