@@ -3455,6 +3455,8 @@ public class CheckinAccessibilityService extends AccessibilityService {
         Records.add(this, i == 1 ? 1 : i == 2 ? 2 : i == 9 ? 4 : 3, str, this.sourceLabel, this.lastShotPath,
                 System.currentTimeMillis() - this.taskStart, chainModesText());
         broadcastResult(i, str);
+        // 2.1.418（用户口径）：一轮走完不再把用户丢在滴滴的优惠券页 —— 回桌面、结束滴滴进程、切回本 App 的「记录」页
+        endTaskAndShowRecords();
         // 2.1.307（用户口径）：每轮结束自动上传一份日志到远程（邮件/HTTP），3 小时节流、失败静默
         LogUploader.autoIfDue(this, "本轮结束：" + str);
         if (i != 3) {
@@ -3474,6 +3476,283 @@ public class CheckinAccessibilityService extends AccessibilityService {
             Notifier.notify(this, 4, "连续失败，已暂停今日自动重试", str);
             Config.resetFail(this);
         }
+    }
+
+    /**
+     * 2.1.418（用户口径）：一轮走完后收尾 —— 回桌面 → 结束滴滴进程 → 切回签到助手「记录」页。
+     * <p>软件不使用 root，做不到 force-stop，所以顺序必须是「先回桌面把滴滴压到后台，再 killBackgroundProcesses」，
+     * 否则前台进程清不掉。任何一步失败都只记日志，不影响已经落好的签到记录。</p>
+     */
+    private void endTaskAndShowRecords() {
+        Runnable r = new Runnable() {
+            @Override // java.lang.Runnable
+            public final void run() {
+                StringBuilder sb = new StringBuilder();
+                try {
+                    hideRunBar();
+                    performGlobalAction(2);
+                    sleepQuietly(800L);
+                    killFlowApp();
+                    sleepQuietly(600L);
+                    killFlowApp();
+                    sb.append("已回桌面并试点清掉滴滴后台进程");
+                    // 2.1.421：killBackgroundProcesses 只清「真正的后台」，滴滴被系统保活时清不掉。
+                    // 补一步「最近任务里把滴滴卡片划掉」——这一步是系统自己的结束任务动作，实测能把进程一起带走。
+                    if (forceStopFlowApp()) {
+                        sb.append("，并在系统「应用信息」里强行停止了滴滴");
+                    }
+                } catch (Throwable t) {
+                    sb.append("结束滴滴进程失败：").append(t);
+                }
+                Logger.log(CheckinAccessibilityService.this, "收尾：" + sb);
+                // 2.1.419（用户口径）：回到本 App 的「记录」页。
+                // 后台 startActivity 在部分系统上会被静默丢掉，所以先试着点桌面上「充电签到助手」图标（纯无障碍），
+                // 点不回来再走「拉起 + 回读前台包名」重试。
+                Config.markOpenRecords(CheckinAccessibilityService.this);
+                for (int attempt = 0; attempt < 3; attempt++) {
+                    if (attempt > 0) {
+                        try {
+                            performGlobalAction(2);
+                        } catch (Throwable ignored) {
+                        }
+                        sleepQuietly(500L);
+                    }
+                    if (clickLauncherIconSelf() && waitSelfForeground(5000L)) {
+                        Logger.log(CheckinAccessibilityService.this, "收尾：已从桌面点开签到助手「记录」页（第 " + (attempt + 1) + " 次）");
+                        return;
+                    }
+                    try {
+                        android.content.Intent it = new android.content.Intent(CheckinAccessibilityService.this, MainActivity.class);
+                        it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                | android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                        it.putExtra("open_tab", "records");
+                        startActivity(it);
+                    } catch (Throwable t) {
+                        Logger.log(CheckinAccessibilityService.this, "收尾：第 " + (attempt + 1) + " 次拉起记录页失败（" + t + "）");
+                    }
+                    if (waitSelfForeground(5000L)) {
+                        Logger.log(CheckinAccessibilityService.this, "收尾：已切回签到助手「记录」页（第 " + (attempt + 1) + " 次尝试）");
+                        return;
+                    }
+                }
+                // 2.1.421：冷启动到「记录」页会有几秒绘制延迟，最后再等一轮，避免明明已经回来了却打「没能切回」。
+                if (waitSelfForeground(6000L)) {
+                    Logger.log(CheckinAccessibilityService.this, "收尾：已切回签到助手「记录」页（收尾后补等一轮才到位）");
+                    return;
+                }
+                Logger.log(CheckinAccessibilityService.this, "收尾：没能自动切回记录页，需要用户手动点开 App");
+            }
+        };
+        Handler h = this.handler;
+        if (h != null) {
+            h.postDelayed(r, 600L);
+        } else {
+            r.run();
+        }
+    }
+
+    /**
+     * 2.1.424：真正结束滴滴进程 —— 无 root 时唯一可靠的路径是系统「应用信息 → 强行停止」。
+     * 用 Intent 直接打开滴滴的「应用信息」页，只点本帧里写着「强行停止/强制停止/结束运行」的按钮，
+     * 确认弹窗只点「确定」。任何一步找不到就放弃（并记日志），绝不按坐标瞎点，收尾照旧回桌面。
+     */
+    private boolean forceStopFlowApp() {
+        boolean ok = false;
+        try {
+            android.content.Intent it = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + this.pkg));
+            it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(it);
+            sleepQuietly(1000L);
+            ok = clickTextInFrame(new String[]{"强行停止", "强制停止", "结束运行"}, "「强行停止」");
+            if (ok) {
+                sleepQuietly(800L);
+                clickTextInFrame(new String[]{"确定", "确定停止"}, "「确定」");
+                sleepQuietly(800L);
+            }
+        } catch (Throwable t) {
+            Logger.log(this, "收尾：打开应用信息页失败（" + t + "）");
+        }
+        try {
+            performGlobalAction(2);
+            sleepQuietly(500L);
+        } catch (Throwable ignored) {
+        }
+        return ok;
+    }
+
+    /** 在当前帧里按「完全相同的文字」找节点并点它最近的可点容器（不做模糊匹配，避免点错）。 */
+    private boolean clickTextInFrame(String[] texts, String what) {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                return false;
+            }
+            java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+            q.add(root);
+            int guard = 0;
+            while (!q.isEmpty() && guard++ < 800) {
+                AccessibilityNodeInfo n = q.poll();
+                if (n == null) {
+                    continue;
+                }
+                CharSequence tx = n.getText();
+                CharSequence de = n.getContentDescription();
+                String s1 = tx == null ? "" : tx.toString().trim();
+                String s2 = de == null ? "" : de.toString().trim();
+                for (String want : texts) {
+                    if (want.equals(s1) || want.equals(s2)) {
+                        if (clickNodeOrAncestor(n, what + " 按钮")) {
+                            return true;
+                        }
+                    }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) {
+                    AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch != null) {
+                        q.add(ch);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 点节点本身或最近的可点祖先，都没有就按节点矩形中心点一下。 */
+    private boolean clickNodeOrAncestor(AccessibilityNodeInfo n, String label) {
+        AccessibilityNodeInfo cur = n;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            try {
+                if (cur.isClickable() && cur.performAction(16)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+            cur = cur.getParent();
+        }
+        android.graphics.Rect r = new android.graphics.Rect();
+        n.getBoundsInScreen(r);
+        if (r.width() > 0 && r.height() > 0) {
+            tapPoint(r.centerX(), r.centerY(), label);
+            return true;
+        }
+        return false;
+    }
+
+    /** 结束滴滴进程：无 root 只能「先回桌面（压后台）再 killBackgroundProcesses」，调两次提高成功率。 */
+    private void killFlowApp() {        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService("activity");
+            if (am == null) {
+                return;
+            }
+            am.killBackgroundProcesses(this.pkg);
+            if (!"com.sdu.didi.psnger".equals(this.pkg)) {
+                am.killBackgroundProcesses("com.sdu.didi.psnger");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 2.1.421：收尾判定「有没有真回到本 App」——无障碍的 active window 在冷启动那几秒常常还没刷新，
+     * 只按它判会误报「没能切回」。这里补一条进程重要级别的判据（普通应用查到的就是自己进程），
+     * 两者任一成立即算已在前台。
+     */
+    private boolean isSelfForegroundByPr() {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService("activity");
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am == null ? null : am.getRunningAppProcesses();
+            if (ps == null) {
+                return false;
+            }
+            String me = getPackageName();
+            for (android.app.ActivityManager.RunningAppProcessInfo pi : ps) {
+                if (pi != null && me.equals(pi.processName)) {
+                    return pi.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 轮询等待本 App 到前台（最多 timeoutMs），返回是否到位。 */
+    private boolean waitSelfForeground(long timeoutMs) {
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (true) {
+            if (isOwnAppForeground() || isSelfForegroundByPr()) {
+                return true;
+            }
+            if (System.currentTimeMillis() >= end) {
+                return false;
+            }
+            sleepQuietly(200L);
+        }
+    }
+
+    /**
+     * 在桌面上按文字「充电签到助手」点本 App 的图标（纯无障碍，绕开「后台不许起 Activity」的系统限制）。
+     * 找不到图标、或点了没回到前台，返回 false 交给调用方走 startActivity 兜底。
+     */
+    private boolean clickLauncherIconSelf() {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                return false;
+            }
+            java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+            q.add(root);
+            int guard = 0;
+            while (!q.isEmpty() && guard++ < 800) {
+                AccessibilityNodeInfo n = q.poll();
+                if (n == null) {
+                    continue;
+                }
+                CharSequence tx = n.getText();
+                CharSequence de = n.getContentDescription();
+                String label = (tx == null ? "" : tx.toString()) + "|" + (de == null ? "" : de.toString());
+                if (label.contains("充电签到助手")) {
+                    if (tapClickableSelf(n)) {
+                        return true;
+                    }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) {
+                    AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch != null) {
+                        q.add(ch);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Logger.log(this, "收尾：找桌面图标失败（" + t + "）");
+        }
+        return false;
+    }
+
+    /** 从命中的文字/图标节点向上找最近的可点容器，点它的中心。 */
+    private boolean tapClickableSelf(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo cur = n;
+        for (int i = 0; i < 8 && cur != null; i++) {
+            if (cur.isClickable()) {
+                try {
+                    if (cur.performAction(16)) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                }
+                android.graphics.Rect r = new android.graphics.Rect();
+                cur.getBoundsInScreen(r);
+                if (r.width() > 0 && r.height() > 0) {
+                    tapPoint(r.centerX(), r.centerY(), "桌面图标「充电签到助手」");
+                    return true;
+                }
+            }
+            cur = cur.getParent();
+        }
+        return false;
     }
 
     private void forceStage(int i, long j) {

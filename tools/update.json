@@ -1,13 +1,13 @@
 {
-  "versionCode": 486,
-  "versionName": "2.1.417",
-  "url": "https://aka.doubaocdn.com/s/ek4YLwS1RV",
-  "size": 31465290,
-  "sha256": "685fc2c6e3416d82c2f394d85536c65b536fab3ff652e3a69b06a75b7d853fd5",
-  "mirror": "https://aka.doubaocdn.com/s/ek4YLwS1RV",
+  "versionCode": 493,
+  "versionName": "2.1.424",
+  "url": "https://aka.doubaocdn.com/s/htcEUxPcXe",
+  "size": 31469386,
+  "sha256": "17f3c6659b3e95685acfe9970536202b8884a9d7c0b8ce53b296f6b79274593f",
+  "mirror": "https://aka.doubaocdn.com/s/htcEUxPcXe",
   "mirrors": [
-    "https://aka.doubaocdn.com/s/ek4YLwS1RV"
+    "https://aka.doubaocdn.com/s/htcEUxPcXe"
   ],
-  "notes": "2.1.417（vc486）：①按要求整块删除 root 通道——「root 解锁数字键盘 OCR」相关能力与调用全部移除，软件不再需要 root、一律无障碍模式运行；②删文件 RootHelper.java（su 申请封装）、PermGuard.java（su 授权/写系统设置/appops 放开）；③CheckinAccessibilityService 删 18 个 root/截图键盘方法与 11 个 root 字段，execRoot/execRootQuiet/hasRoot/probeSu/unlockByRoot/requestKeypadOcr/handleRequestKeypadOcr38,39/captureScreenForCoupon/learnKeypadPoints/typePinByLearnedKeys/clickUnlockConfirm 等全部移除；④配置与授权文件只落应用私有 files/config，不再尝试 /data/system、/data/local/tmp；⑤「静默 root」勾选、root 状态按钮、root 权限行及布局控件全部删除；⑥自动旋转守护与 Dozing 判定改用 Settings.System + PowerManager（无权限则静默跳过）；⑦README/docs 同步「不需要 root」口径；⑧源程序 22,206 → 21,008 行（35 个文件），洁净闸 0 残留。实测 vivo V2313A 1080x2400 清数据全新安装：19:20:16 起跑 → 加油/充电（节点可点容器）→ 能源页 OCR 认出「充电」写配置 → 我的（节点 @863,2291，900ms 早补点一次）→ 会员中心（节点）→ 签到第 1 天 + 局部卡片图 → 返回 → 优惠券（OCR @412,894）→ 有效期 2027-01-16 → 结束 20.726 秒；红魔 NX809J 锁屏态实测：无 root 不再走 su 硬解，改为节点+逐帧 OCR，未填锁屏密码时 10 次后按设计结束并提示填密码，无乱点。",
-  "historyNotes": "2.1.416（vc485）删抓券并行链路+能源页 OCR 目标改「充电」；2.1.415（vc484）源码 100% 开源化+权限清单常驻+一键后回首页；2.1.412（vc481）权限清单 + 一键开启 + 跨卸载保活；2.1.411（vc480）权限清单弹窗 + 无障碍驱动授权；2.1.410（vc479）权限弹窗 + Settings.System 副本 + reload；2.1.408（vc477）签到记录只截局部卡；2.1.407（vc476）加油/充电点可点容器中心+只认可见节点；2.1.405（vc474）签到卡片位置缓存；2.1.403（vc472）全机型文字节点口径；2.1.402（vc471）签到到达闸/我的页文字特征；2.1.401（vc470）修弹窗识别；2.1.400（vc469）能源页 0 延迟直点与早补点"
+  "notes": "2.1.424（vc493）：一轮走完后不再把用户丢在滴滴的优惠券页——先回桌面压后台清进程，再走系统「应用信息 → 强行停止」真正结束滴滴进程（无 root 唯一可靠路径），最后回本 App 签到记录页。①新增 forceStopFlowApp()：Intent 直开滴滴应用信息页，只点本帧里文字完全等于「强行停止/强制停止/结束运行」的按钮，确认弹窗只点「确定」，找不到就跳过并记日志，绝不按坐标瞎点；②clickTextInFrame()/clickNodeOrAncestor() 严格全等匹配文字、点最近可点祖先，兜底才点节点中心；③收尾回记录页改为 waitSelfForeground() 轮询（无障碍 active window + 自身进程 importance 双判据，最多 5s），修掉「App 明明已在记录页却打『没能自动切回』」的误报；④killFlowApp 由三次减为两次（真正的结束交给强行停止）。实测 vivo V2313A：19:54:30 结束 21.796 秒 → 收尾强行停止滴滴（pidof 空）→ 从桌面点开「记录」页；19:55:29 第二轮 18.94 秒同样成功，两轮均停在记录页、滴滴进程无残留。源码 21,321 行 / 35 文件，洁净闸 0 残留。",
+  "historyNotes": "2.1.423（vc492）收尾改最近任务清除全部（实测会连本 App 一起杀掉，已废弃）；2.1.422（vc491）收尾划掉最近任务卡（vivo 无效）；2.1.421（vc490）收尾等待改轮询+进程重要级别判定；2.1.416（vc485）删抓券并行链路+能源页 OCR 目标改「充电」；2.1.415（vc484）源码 100% 开源化+权限清单常驻+一键后回首页；2.1.412（vc481）权限清单 + 一键开启 + 跨卸载保活；2.1.411（vc480）权限清单弹窗 + 无障碍驱动授权；2.1.410（vc479）权限弹窗 + Settings.System 副本 + reload；2.1.408（vc477）签到记录只截局部卡；2.1.407（vc476）加油/充电点可点容器中心+只认可见节点；2.1.405（vc474）签到卡片位置缓存；2.1.403（vc472）全机型文字节点口径；2.1.402（vc471）签到到达闸/我的页文字特征；2.1.401（vc470）修弹窗识别；2.1.400（vc469）能源页 0 延迟直点与早补点"
 }

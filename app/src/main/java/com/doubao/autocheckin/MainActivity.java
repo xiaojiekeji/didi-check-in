@@ -389,7 +389,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.tabHome).setOnClickListener(v -> switchTab(TAB_HOME));
         findViewById(R.id.tabRecords).setOnClickListener(v -> switchTab(TAB_RECORDS));
         findViewById(R.id.tabSettings).setOnClickListener(v -> switchTab(TAB_SETTINGS));
-        switchTab(TAB_HOME);
+        // 2.1.418：自动签到结束后服务会把 App 拉起来并带 open_tab=records，直接落在「记录」页
+        switchTab(tabFromIntent(getIntent()));
 
         // 保活：常驻前台服务 + 15 分钟心跳，防止后台被杀导致闹钟不执行
         KeepAliveService.start(this);
@@ -2095,6 +2096,24 @@ public class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- 页面切换
+
+    /** 2.1.418（用户口径）：结束一轮后回到本 App 时直接停在「记录」页。 */
+    private int tabFromIntent(Intent it) {
+        if (it != null && "records".equals(it.getStringExtra("open_tab"))) {
+            return TAB_RECORDS;
+        }
+        // 2.1.419：服务收尾时点桌面图标拉起 App 带不了 extra，改读一次性标记
+        return Config.consumeOpenRecords(this) ? TAB_RECORDS : TAB_HOME;
+    }
+
+    @Override // android.app.Activity
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && "records".equals(intent.getStringExtra("open_tab"))) {
+            switchTab(TAB_RECORDS);
+        }
+    }
 
     private void switchTab(int tab) {
         currentTab = tab;

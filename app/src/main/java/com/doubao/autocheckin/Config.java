@@ -30,6 +30,21 @@ public final class Config {
         sp(c).edit().putInt("hour", hour).putInt("minute", minute).apply();
     }
 
+    /** 2.1.419（用户口径）：一轮跑完要回到「记录」页 —— 服务先打这个标记，App 下次起来读一次就清掉。 */
+    public static void markOpenRecords(Context c) {
+        sp(c).edit().putBoolean("openRecordsOnce", true).apply();
+    }
+
+    /** 读一次「起来就进记录页」的标记，读到即清（避免下次正常打开也跳记录页）。 */
+    public static boolean consumeOpenRecords(Context c) {
+        SharedPreferences p = sp(c);
+        boolean v = p.getBoolean("openRecordsOnce", false);
+        if (v) {
+            p.edit().putBoolean("openRecordsOnce", false).apply();
+        }
+        return v;
+    }
+
     public static String targetPackage(Context c) {
         String v = sp(c).getString("pkg", DEF_PACKAGE);
         return (v == null || v.trim().isEmpty()) ? DEF_PACKAGE : v.trim();
