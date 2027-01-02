@@ -4,14 +4,17 @@
 
 ## 开源说明（2.1.415 起）
 
-- **代码 100% 开源**：本仓库就是可用源码，与发布出去的 APK 同源，不再有任何反编译产物。
-  曾经混进来的 jadx/r8 残留（`$r8$lambda$…` 桥接、`$$Nest$…` 访问器、`lambda$xxx$N`、
-  `/* loaded from: classes3.dex */`、`// from class: …$$ExternalSyntheticLambdaNN`、
-  以及一个单独的合成类 `$$ExternalSyntheticLambda11.java`）已全部机械还原成正常 Java 写法，
-  行为未改。清理方式与复核命令见 [`docs/open-source.md`](docs/open-source.md)。
+- **代码 100% 开源、100% 自有**：本仓库就是发布出去的 APK 的完整源码，37 个 Java 文件 / 23,179 行，
+  全部作者手写原创，不含任何第三方业务代码，也不含任何反编译工具产物。
+- **永久洁净闸**：`tools/check_no_decompile_residue.sh` + CI（`.github/workflows/source-integrity.yml`）
+  + 本地 `pre-commit`（`tools/install-git-hooks.sh` 一次性启用）。带反编译残留或他人版权头的提交，
+  本地就被挡、合不进 main。
+- **软著申报材料**：`docs/open-source.md` 第 4 节给了申报口径与格式要求；两份成品由脚本生成 ——
+  `tools/make_copyright_source_doc.py`（源程序 60 页 PDF：页眉含软件名称与版本号、53 行/页、前后各 30 页）、
+  `tools/make_copyright_manual.py`（软件说明书 DOCX/PDF）。
 - **许可**：本工程代码 MIT（[`LICENSE`](LICENSE)），第三方组件与模型见 [`NOTICE.md`](NOTICE.md)。
 - **链路口径**：[`docs/flow.md`](docs/flow.md) 是唯一基准，改动先对表再动代码。
-- 构建方式见 `docs/open-source.md` 第 3 节。
+- 代码归属与历史沿革、构建方式见 [`docs/open-source.md`](docs/open-source.md)。
 
 
 > 说明：本工程基于无障碍服务（AccessibilityService）模拟点击实现，属于对平台规则的灰区操作。

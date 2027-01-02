@@ -13,3 +13,4 @@
 /chk*/
 /rel/
 *.log
+__pycache__/

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# 提交前跑一次源程序洁净闸，命中就拒绝提交。
+exec "$(git rev-parse --show-toplevel)/tools/check_no_decompile_residue.sh"
