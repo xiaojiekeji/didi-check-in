@@ -377,10 +377,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 if ((CheckinAccessibilityService.this).ocrBusy) {
                     (CheckinAccessibilityService.this).handler.postDelayed(this, 100L);
                 } else {
-                    if (CheckinAccessibilityService.this.fastChainRunning) {
-                        // 坐标直通链自己驱动，tick 这一拍让路，避免两边同时点
-                        return;
-                    }
                     if ((CheckinAccessibilityService.this).nodeFirstPass()) {
                         return;
                     }
@@ -390,29 +386,14 @@ public class CheckinAccessibilityService extends AccessibilityService {
             }
         }
     };
-    // 2.1.249：坐标直通通道（固定节拍，不再等截图）。
-    // 首跑学到的入口坐标，之后每轮按坐标直点，全程不跑 OCR；每跳只做一次「尽力而为」的像素校验：
-    // 拿到截图且页面确实没动 → 立刻中止直通、交回识别流程；拿不到截图（错误码 3）就按节拍继续，绝不再重复点。
-    // 2.1.291（用户口径）：这条「首跳更多服务」的直点通道已整块删除，链路里没有「更多服务」。
-    private int fastHop;
-    private int fastRetry;
-    private boolean fastChainRunning;
-    private boolean fastWaitingShot;
-    private boolean fastUsed;
-    private long fastHashBefore;
-    private long fastTapAt;
-    private int fastVerifyHop;
-    private long fastVerifyBefore;
-    private int fastShotTries;
-    private long lastStableHash;
-    private int stableWait;
-    private static final long FAST_HOP_GAP_MS = 380L;
 
     /** 2.1.343（用户口径）：判收工/判签到成功那一帧的文字，截图裁剪优先用它定位「签到领券」卡片。 */
     private java.util.List<ScreenOcr.Word> signShotWords = null;
     private long signIdleLogAt = 0L;
     /** 2.1.300：本轮点「会员中心」的次数（上限 2：按分辨率坐标点 1 次 + 最多补点 1 次）。 */
     private int memberTapCount = 0;
+    private long lastStableHash;
+    private int stableWait;
     private long memberWaitLogAt;
     /** 2.1.324：整屏只有自家悬浮条（滴滴纯白页）的日志节流时刻。 */
     private long ownOverlayLogAt;
@@ -863,11 +844,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return findBest(list, strArr, 0.0f, 1.0f) != null;
     }
 
-    private void beginAnchorCheck(String str, int i, int i2) {
-        // 2.1.323（用户口径）：去掉所有坐标校验 —— 这里不再登记「点完要复核目标页面」的任何状态，
-        // 点完就往下走，既不判「页面没动」，也不会作废坐标/杀进程重跑。
-        this.pendAnchor = null;
-    }
 
     private void broadcastResult(int i, String str) {
         try {
@@ -898,23 +874,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void captureScreenForCoupon(final ShotCallback shotCallback) {
-        if (Build.VERSION.SDK_INT < 30) {
-            shotCallback.onShot(null, "系统低于 Android 11，无截图权限");
-            return;
-        }
-        long currentTimeMillis = 600 - (System.currentTimeMillis() - this.lastShotAt);
-        if (currentTimeMillis > 0) {
-            this.handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleCaptureScreenForCoupon41(shotCallback);
-                }
-            }, currentTimeMillis);
-        } else {
-            startShot(shotCallback);
-        }
-    }
 
     private int cardTitleTop(List<ScreenOcr.Word> list) {
         if (list == null) {
@@ -1404,7 +1363,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
 
     private void doCharge(List<ScreenOcr.Word> list, long j) {
         // 2.1.367（用户口径）：「充电就是快」这一步删掉节点文字流程，改为首次安装用 OCR 文本识别取坐标写配置。
-        flowOcrStep(A_ENERGY_CHARGE, "充电就是快", TX_CHARGE, ST_MINE, list, j);
+        flowOcrStep(A_ENERGY_CHARGE, "充电", TX_CHARGE, ST_MINE, list, j);
     }
 
     private void doMember(List<ScreenOcr.Word> list, long j) {
@@ -2029,24 +1988,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return Math.round(getResources().getDisplayMetrics().density * i);
     }
 
-    private void endTargetAndHome() {
-        if (hasRoot()) {
-            String execRoot = execRoot("am force-stop " + this.pkg);
-            Logger.log(this, "抓券完成，已结束滴滴进程" + ((execRoot == null || execRoot.trim().isEmpty()) ? "" : "：" + execRoot.trim()) + "，回到桌面");
-        } else {
-            sendHome();
-            try {
-                Object systemService = getSystemService("activity");
-                if (systemService instanceof ActivityManager) {
-                    ((ActivityManager) systemService).killBackgroundProcesses(this.pkg);
-                }
-            } catch (Throwable th) {
-                Logger.log(this, "结束滴滴后台进程失败（" + th.getClass().getSimpleName() + "），已回桌面，滴滴只在后台暂停");
-            }
-            Logger.log(this, "抓券完成，无 root：已把滴滴压到后台并清掉后台进程，回到桌面");
-        }
-        hideRunBar();
-    }
 
     /** 2.1.168：息屏后解锁期间把屏幕按住不灭（15 秒超时会把刚要截的那一帧变黑）。 */
     private android.os.PowerManager.WakeLock unlockWakeLock;
@@ -3592,11 +3533,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             this.handler.removeCallbacks(this.shotFallback);
             this.shotFallback = null;
         }
-        this.fastHop = 0;
-        this.fastRetry = 0;
-        this.fastChainRunning = false;
-        this.fastWaitingShot = false;
-        this.fastUsed = false;
         this.paused = false;
         try {
             Logger.log(this, "本机坐标配置：已学 " + CoordBook.count(this) + " 个" + (this.misTapRestarts > 0 ? "；本轮误触硬重启 " + this.misTapRestarts + " 次：" + String.join(" ｜ ", this.misTapSites) : "") + "（按机型/分辨率/密度分桶，卸载重装后首次仍会自动重学）");
@@ -3635,10 +3571,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
             Config.resetFail(this);
             if (i != 9) {
                 Notifier.notify(this, i == 1 ? 2 : 3, i == 1 ? "签到成功" : "今天已签到", str);
-            }
-            if (i == 1 || i == 2) {
-                new Handler(Looper.getMainLooper()).postDelayed(() -> CheckinAccessibilityService.this.grabCoupons(), 700L);
-                return;
             }
             return;
         }
@@ -3698,26 +3630,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         return sInstance;
     }
 
-    private void gotoCouponPage(final Handler handler, final int i) {
-        if (this.paused) {
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage10(handler, i);
-                }
-            }, 500L);
-        } else if (i <= 10) {
-            captureScreenForCoupon(new ShotCallback() {
-                @Override // com.doubao.autocheckin.CheckinAccessibilityService.ShotCallback
-                public final void onShot(Bitmap bitmap, String str) {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage22(handler, i, bitmap, str);
-                }
-            });
-        } else {
-            Logger.log(this, "抓券：跳转步数超限，放弃");
-            endTargetAndHome();
-        }
-    }
 
     /**
      * 2.1.363（用户口径·弹窗伪特征收紧）：本帧是不是「主线页」——首页 / 能源选择页 / 我的 / 会员中心 / 签到页。
@@ -4277,286 +4189,19 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void handleGotoCouponPage10(Handler handler, int i) {
-        gotoCouponPage(handler, i);
-    }
 
-    private void handleGotoCouponPage11(Handler handler) {
-        readCouponList(handler, 0);
-    }
 
-    private void handleGotoCouponPage12(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage13(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage14(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage15(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage16(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage17(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage18(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage19(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage20(Handler handler, int i) {
-        gotoCouponPage(handler, i + 1);
-    }
 
-    private void handleGotoCouponPage21(final Handler handler, final int i, List list, String str) {
-        String str2;
-        String str3;
-        ScreenOcr.Word word = null;
-        ScreenOcr.Word word2 = null;
-        ScreenOcr.Word word3 = null;
-        int[] realScreen = realScreen();
-        int i2 = realScreen[1];
-        ScreenOcr.Word findExactWord = findExactWord(list, "未使用", 0.0f, 0.6f);
-        if (findExactWord != null) {
-            // 2.1.291（用户口径）：链路里没有「点未使用筛选」这一步 —— 优惠券页默认就是未使用页签，
-            // 认出「未使用」只作为「已到优惠券列表」的证据，不点它，直接读第一行有效期。
-            this.couponTapTry = 0;
-            this.couponGrabTaps = 0;
-            Logger.log(this, "抓券：已到优惠券列表（认出「未使用」页签，按链路不点筛选），直接读第一行有效期");
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage11(handler);
-                }
-            }, 700L);
-            return;
-        }
-        if (isMemberPage(list)) {
-            // 2.1.273（用户口径）：这是全流程唯一允许的返回动作 —— 会员中心/签到页退回「我的」页再点优惠券。
-            Logger.log(this, "抓券：当前在会员中心/签到页，按「会员中心→我的」返回一次找「我的」页");
-            backFromMemberCenterToMine();
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage12(handler, i);
-                }
-            }, 600L);
-            return;
-        }
-        Iterator it = list.iterator();
-        while (true) {
-            str2 = "";
-            str3 = " ";
-            if (!it.hasNext()) {
-                word = null;
-                break;
-            }
-            word3 = (ScreenOcr.Word) it.next();
-            if (word3 != null && word3.text != null) {
-                String trim = word3.text.replace(" ", "").trim();
-                float centerY = word3.centerY() / i2;
-                if (centerY >= 0.18f && centerY <= 0.55f) {
-                    if (trim.contains("优惠券") && trim.length() <= 8) {
-                        word = word3;
-                        break;
-                    }
-                    if (trim.equals("券") || trim.equals("券包")) {
-                        break;
-                    }
-                }
-            }
-        }
-        if (word != null) {
-            Logger.log(this, "抓券：点「优惠券」入口：" + word.text + " @" + word.centerX() + "," + word.centerY());
-            markChainMode("优惠券", "文字识别");
-            anchorTap(A_COUPON_ENTRY, "优惠券入口", word);
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage13(handler, i);
-                }
-            }, 800L);
-            return;
-        }
-        ScreenOcr.Word word4 = null;
-        Iterator it2 = list.iterator();
-        while (true) {
-            if (!it2.hasNext()) {
-                word2 = word4;
-                break;
-            }
-            word2 = (ScreenOcr.Word) it2.next();
-            if (word2 != null) {
-                ScreenOcr.Word word5 = word4;
-                if (word2.text != null) {
-                    String trim2 = word2.text.replace(str3, str2).trim();
-                    String str4 = str2;
-                    String str5 = str3;
-                    float centerY2 = word2.centerY() / i2;
-                    if (centerY2 > 0.15f && centerY2 < 0.55f && trim2.matches("[0-9]+张")) {
-                        break;
-                    }
-                    word4 = word5;
-                    str2 = str4;
-                    str3 = str5;
-                } else {
-                    word4 = word5;
-                }
-            }
-        }
-        int[] px = CoordBook.getPx(this, A_COUPON_ENTRY, realScreen[0], i2);
-        // 2.1.148：坐标记忆只在本页确实是「我的」页时才用。
-        // 之前不管在哪一页都按坐标点 (425,930)，停在会员中心时这坐标落在"本月会员权益"上，
-        // 于是连点 8 次都没跳转 —— 这就是"乱点多次"的来源之一。
-        if (px != null && !looksLikeMyPage(list) && findExactWord(list, "优惠券", 0.0f, 1.0f) == null && findExactWord(list, "充电余额", 0.0f, 0.8f) == null && findExactWord(list, "充电订单", 0.0f, 0.8f) == null) {
-            StringBuilder sbWait = new StringBuilder();
-            for (int k = 0; k < list.size() && k < 8; k++) {
-                ScreenOcr.Word w0 = (ScreenOcr.Word) list.get(k);
-                if (w0 != null) {
-                    sbWait.append("\"").append(w0.text).append("\" ");
-                }
-            }
-            // 2.1.216：这里原来是无上限自等（每 600ms 一帧），实测出现过「前台停在桌面天气页」
-            // 时白等 20 秒以上、整轮不打印结束。加个上限：连续 4 帧都不是「我的」页就放弃本轮抓券收工。
-            if (i >= 4) {
-                Logger.log(this, "抓券：连续 " + i + " 帧都不在「我的」页，本轮放弃抓券直接收工，不再干等：" + ((Object) sbWait));
-                return;
-            }
-            Logger.log(this, "抓券：这一帧不是「我的」页，不盲点坐标，等下一帧（第 " + (i + 1) + "/4）：" + ((Object) sbWait));
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    gotoCouponPage(handler, i + 1);
-                }
-            }, 600L);
-            return;
-        }
-        if (px != null) {
-            // 2.1.395：同一屏反复点同一个「优惠券」坐标最多 3 次（实测点进「充电余额」钱包页后会连点 10 次白烧 10 秒）。
-            // 到上限就不点了，按「本轮抓券收工」处理，不改链路、不点别处、不盲滑。
-            if (this.couponGrabTaps >= 3) {
-                Logger.log(this, "抓券：连着 " + this.couponGrabTaps + " 次点「优惠券」入口都没进券列表，本轮放弃抓券直接收工（不点别处）");
-                this.couponGrabTaps = 0;
-                endTargetAndHome();
-                return;
-            }
-            this.couponGrabTaps++;
-            Logger.log(this, "抓券：按本机已学坐标点「优惠券」入口 @" + px[0] + "," + px[1] + "（第 " + this.couponGrabTaps + "/3 次）");
-            markChainMode("优惠券", "坐标");
-            tapPoint(px[0], px[1], "优惠券入口(坐标)");
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage14(handler, i);
-                }
-            }, 850L);
-            return;
-        }
-        boolean z = (findExactWord(list, "充电余额", 0.0f, 0.6f) == null && findExactWord(list, "充电订单", 0.0f, 0.7f) == null && findExactWord(list, "我的奖励", 0.0f, 0.7f) == null) ? false : true;
-        if (word2 != null) {
-            float[] fArr = {0.011f, 0.019f, 0.004f};
-            int min = Math.min(this.couponTapTry, fArr.length - 1);
-            this.couponTapTry++;
-            int centerY3 = word2.centerY() + ((int) (i2 * fArr[min]));
-            Logger.log(this, "抓券：按「" + word2.text + "」定位「优惠券」文字 @" + word2.centerX() + "," + centerY3 + "（第 " + (min + 1) + " 种偏移）");
-            tapPoint(word2.centerX(), centerY3, "「我的」页优惠券文字(按N张定位)");
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage15(handler, i);
-                }
-            }, 850L);
-            return;
-        }
-        if (z) {
-            ScreenOcr.Word findBest = findBest(list, new String[]{"优惠券"}, 0.1f, 0.6f);
-            if (findBest != null) {
-                Logger.log(this, "抓券：「我的」页识别到「" + findBest.text + "」@" + findBest.centerX() + "," + findBest.centerY());
-                CoordBook.putPx(this, A_COUPON_ENTRY, findBest.centerX(), findBest.centerY(), realScreen[0], i2, findBest.text);
-                tapWord(findBest, "「我的」页优惠券");
-            } else {
-                Logger.log(this, "抓券：「我的」页这一帧没认出「优惠券」，等下一帧");
-            }
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage16(handler, i);
-                }
-            }, 2200L);
-            return;
-        }
-        if (findExactWord(list, "加油充电", 0.0f, 0.14f) != null) {
-            Logger.log(this, "抓券：能源选择页，点「充电」");
-            tapEnergyChargeCard("抓券：能源选择页「充电」", findChargeCardLabel(list), list);
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage17(handler, i);
-                }
-            }, 750L);
-            return;
-        }
-        if (findBest(list, new String[]{"常用", "附近"}, 0.0f, 0.16f) != null) {
-            Logger.log(this, "抓券：在充电首页，点底部「我的」");
-            if (tapMineTab(list)) {
-                handler.postDelayed(new Runnable() {
-                    @Override // java.lang.Runnable
-                    public final void run() {
-                        (CheckinAccessibilityService.this).handleGotoCouponPage18(handler, i);
-                    }
-                }, 650L);
-                return;
-            }
-        }
-        if (tapMineTab(list)) {
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage19(handler, i);
-                }
-            }, 600L);
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i3 = 0; i3 < list.size() && i3 < 30; i3++) {
-            ScreenOcr.Word word6 = (ScreenOcr.Word) list.get(i3);
-            if (word6 != null) {
-                sb.append("\"").append(word6.text).append("\" ");
-            }
-        }
-        Logger.log(this, "抓券：认不出这屏（" + list.size() + " 条）：" + ((Object) sb) + "；按用户口径不按返回，本轮抓券直接收工（签到结果已判过，券下一轮再抓）");
-        return;
-    }
 
-    private void handleGotoCouponPage22(final Handler handler, final int i, Bitmap bitmap, String str) {
-        if (bitmap == null) {
-            Logger.log(this, "抓券：截图失败 " + str);
-        } else {
-            ScreenOcr.recognize(bitmap, new ScreenOcr.Callback() {
-                @Override // com.doubao.autocheckin.ScreenOcr.Callback
-                public final void onDone(List list, String str2) {
-                    (CheckinAccessibilityService.this).handleGotoCouponPage21(handler, i, list, str2);
-                }
-            });
-        }
-    }
 
-    private void handleGrabCoupons9(Handler handler) {
-        gotoCouponPage(handler, 0);
-    }
 
     private void handleObserve3(List list, String str) {
         this.ocrBusy = false;
@@ -4701,55 +4346,9 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void handleReadCouponList23(Handler handler, int i) {
-        readCouponList(handler, i);
-    }
 
-    private void handleReadCouponList24(Handler handler, int i) {
-        readCouponList(handler, i + 1);
-    }
 
-    private void handleReadCouponList25(Bitmap bitmap, final int i, final Handler handler, List list, String str) {
-        String parseTopExpire = Coupons.parseTopExpire(list);
-        List<Coupons.Item> parse = Coupons.parse(list);
-        if (parseTopExpire.isEmpty()) {
-            ShotArchive.save(this, bitmap, "coupon-" + System.currentTimeMillis());
-        }
-        if (parseTopExpire.isEmpty() && i < 1) {
-            Logger.log(this, "抓券：这一屏没读到有效期（可能还没加载完），重拍一次");
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleReadCouponList24(handler, i);
-                }
-            }, 600L);
-            return;
-        }
-        Coupons.save(this, Coupons.homeCount(this), parse, parseTopExpire);
-        Logger.log(this, "优惠券已更新：最上面到期 " + (parseTopExpire.isEmpty() ? "未识别" : parseTopExpire) + "，识别到签到券 " + parse.size() + " 张");
-        try {
-            Intent intent = new Intent(ACTION_RESULT);
-            intent.setPackage(getPackageName());
-            intent.putExtra("refresh_coupons", true);
-            intent.putExtra("status", 1);
-            sendBroadcast(intent);
-        } catch (Throwable th) {
-        }
-        endTargetAndHome();
-    }
 
-    private void handleReadCouponList26(final int i, final Handler handler, final Bitmap bitmap, String str) {
-        if (bitmap == null) {
-            Logger.log(this, "抓券：券列表截图失败 " + str);
-        } else {
-            ScreenOcr.recognize(bitmap, new ScreenOcr.Callback() {
-                @Override // com.doubao.autocheckin.ScreenOcr.Callback
-                public final void onDone(List list, String str2) {
-                    (CheckinAccessibilityService.this).handleReadCouponList25(bitmap, i, handler, list, str2);
-                }
-            });
-        }
-    }
 
     private void handleRequestEnergyPageOcr6(List list, String str) {
         this.energyOcrBusy = false;
@@ -6338,23 +5937,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void readCouponList(final Handler handler, final int i) {
-        if (this.paused) {
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleReadCouponList23(handler, i);
-                }
-            }, 500L);
-        } else {
-            captureScreenForCoupon(new ShotCallback() {
-                @Override // com.doubao.autocheckin.CheckinAccessibilityService.ShotCallback
-                public final void onShot(Bitmap bitmap, String str) {
-                    (CheckinAccessibilityService.this).handleReadCouponList26(i, handler, bitmap, str);
-                }
-            });
-        }
-    }
 
     /**
      * 2.1.306（用户口径）：只读手机真实分辨率，App 内不内置任何分辨率。
@@ -6411,19 +5993,23 @@ public class CheckinAccessibilityService extends AccessibilityService {
         this.wakeLock = null;
     }
 
-    private void requestEnergyPageOcr() {
-        int i;
-        if (this.energyOcrBusy || (i = this.energyOcrTries) >= 3) {
+
+    private void captureScreenForCoupon(final ShotCallback shotCallback) {
+        if (Build.VERSION.SDK_INT < 30) {
+            shotCallback.onShot(null, "系统低于 Android 11，无截图权限");
             return;
         }
-        this.energyOcrBusy = true;
-        this.energyOcrTries = i + 1;
-        captureScreenForCoupon(new ShotCallback() {
-            @Override // com.doubao.autocheckin.CheckinAccessibilityService.ShotCallback
-            public final void onShot(Bitmap bitmap, String str) {
-                (CheckinAccessibilityService.this).handleRequestEnergyPageOcr7(bitmap, str);
-            }
-        });
+        long currentTimeMillis = 600 - (System.currentTimeMillis() - this.lastShotAt);
+        if (currentTimeMillis > 0) {
+            this.handler.postDelayed(new Runnable() {
+                @Override // java.lang.Runnable
+                public final void run() {
+                    (CheckinAccessibilityService.this).handleCaptureScreenForCoupon41(shotCallback);
+                }
+            }, currentTimeMillis);
+        } else {
+            startShot(shotCallback);
+        }
     }
 
     private void requestKeypadOcr() {
@@ -6971,10 +6557,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         // 2.1.252：坐标直通已停用。实测首跳「更多服务」有时点不开（落进站点巴士卡片），
         // 之后 3 跳都在错误页面里"合法"点下去，最后整条链走废。
         // 现在每帧都确认"当前是第几步、该点哪个坐标"，落错页能立刻发现并纠正，不再连锁。
-        if (this.fastChainRunning || this.fastHop > 0) {
-            this.fastChainRunning = false;
-            this.fastHop = 0;
-        }
         long currentTimeMillis = System.currentTimeMillis();
         if (currentTimeMillis > this.navCoolUntil && looksLikeActivityPage(list)) {
             // 2.1.188：识别到活动/广告页先按一次返回退出去（最多 2 次），不立刻杀进程重跑。
@@ -7439,124 +7021,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** 2.1.220：本帧是否足以确认「能源选择页」真的在屏上（而不是还在渲染 / 已滑到别的页）。 */
-    private boolean energyCardFrameReady(List<ScreenOcr.Word> list) {
-        if (list == null || list.isEmpty()) {
-            return false;
-        }
-        if (findExactWord(list, "加油充电", 0.0f, 0.14f) == null) {
-            return false;
-        }
-        if (findChargeCardLabel(list) != null) {
-            return true;
-        }
-        if (findExactWord(list, "切换加油", 0.0f, 0.25f) != null) {
-            return true;
-        }
-        if (findBest(list, new String[]{"充电就是快", "加油真便宜"}, 0.0f, 1.0f) != null) {
-            return true;
-        }
-        ScreenOcr.Word wA = findExactWord(list, "加油", 0.0f, 0.3f);
-        ScreenOcr.Word wC = findExactWord(list, "充电", 0.0f, 0.3f);
-        return wA != null && wC != null;
-    }
 
-    private boolean tapEnergyChargeCard(String str, ScreenOcr.Word word, List<ScreenOcr.Word> frame) {
-        ArrayList arrayList;
-        AccessibilityNodeInfo accessibilityNodeInfo;
-        int i = realScreen()[0];
-        int i2 = realScreen()[1];
-        int[] pxCfg = CoordBook.getPx(this, A_ENERGY_CHARGE, i, i2);
-        if (pxCfg != null) {
-            // 2.1.293（用户口径）：首次 OCR 学到坐标后，这一步一律只读配置坐标直点，不再识别、不加等待
-            Logger.log(this, str + "：按本机配置坐标直点「充电就是快」（不识别）@" + pxCfg[0] + "," + pxCfg[1]);
-            markChainMode("充电", "坐标");
-            beginAnchorCheck(A_ENERGY_CHARGE, 3, 3);
-            tapPoint(pxCfg[0], pxCfg[1], str);
-            return true;
-        }
-        if (word != null && frame != null && energyCardFrameReady(frame)) {
-            // 2.1.293：首次安装这一轮用文字识别定位置，并写入本机配置，后续就不再识别
-            CoordBook.putPx(this, A_ENERGY_CHARGE, word.centerX(), word.centerY(), i, i2, word.text);
-            Logger.log(this, str + "：首次文字识别取坐标：「" + word.text + "」@" + word.centerX() + "," + word.centerY() + "，已写入配置，下次直接读坐标");
-            markChainMode("充电", "文字识别");
-            beginAnchorCheck(A_ENERGY_CHARGE, 3, 3);
-            tapWord(word, str);
-            return true;
-        }
-        int[] px = CoordBook.getPx(this, A_ENERGY_CHARGE, i, i2);
-        if (px != null) {
-            // 2.1.220：这一屏还没认出「能源选择页」的卡片（页面还在渲染、本帧只剩标题）时，
-            // 不许按旧坐标盲点 —— 盲点就会点进「充电站列表」，表现为反复进入、乱点。
-            if (frame == null || !energyCardFrameReady(frame)) {
-                Logger.log(this, str + "：这一帧还没认出能源选择页的充电卡片，先不按旧坐标点，等下一帧");
-                return false;
-            }
-            Logger.log(this, str + "：按本机已学坐标点 @" + px[0] + "," + px[1]);
-            markChainMode("充电", "坐标");
-            beginAnchorCheck(A_ENERGY_CHARGE, 3, 3);
-            tapPoint(px[0], px[1], str);
-            return true;
-        }
-        if (word != null) {
-            Logger.log(this, str + "：识别到卡片文字「" + word.text + "」@" + word.centerX() + "," + word.centerY() + "，已记住");
-            CoordBook.putPx(this, A_ENERGY_CHARGE, word.centerX(), word.centerY(), i, i2, word.text);
-            beginAnchorCheck(A_ENERGY_CHARGE, 3, 3);
-            tapWord(word, str);
-            return true;
-        }
-        AccessibilityNodeInfo rootInActiveWindow = getRootInActiveWindow();
-        if (rootInActiveWindow != null) {
-            ArrayList arrayList2 = new ArrayList();
-            collectNodes(rootInActiveWindow, arrayList2, 0);
-            Rect rect = new Rect();
-            AccessibilityNodeInfo accessibilityNodeInfo2 = null;
-            int i3 = 0;
-            for (Object __o5 : arrayList2) {
-                AccessibilityNodeInfo accessibilityNodeInfo3 = (AccessibilityNodeInfo) __o5;
-                if (accessibilityNodeInfo3 == null) {
-                    arrayList = arrayList2;
-                    accessibilityNodeInfo = rootInActiveWindow;
-                } else if (accessibilityNodeInfo3.isClickable()) {
-                    accessibilityNodeInfo3.getBoundsInScreen(rect);
-                    if (rect.isEmpty()) {
-                        arrayList = arrayList2;
-                        accessibilityNodeInfo = rootInActiveWindow;
-                    } else {
-                        arrayList = arrayList2;
-                        accessibilityNodeInfo = rootInActiveWindow;
-                        if (rect.width() * rect.height() <= i * i2 * 0.55f && rect.centerX() >= i * 0.5f && rect.centerY() >= i2 * 0.18f && rect.centerY() <= i2 * 0.55f && rect.width() >= i * 0.3f && rect.height() >= i2 * 0.1f) {
-                            int width = rect.width() * rect.height();
-                            if (width > i3) {
-                                i3 = width;
-                                accessibilityNodeInfo2 = accessibilityNodeInfo3;
-                            }
-                            rootInActiveWindow = accessibilityNodeInfo;
-                            arrayList2 = arrayList;
-                        }
-                    }
-                } else {
-                    arrayList = arrayList2;
-                    accessibilityNodeInfo = rootInActiveWindow;
-                }
-                rootInActiveWindow = accessibilityNodeInfo;
-                arrayList2 = arrayList;
-            }
-            if (accessibilityNodeInfo2 != null) {
-                accessibilityNodeInfo2.getBoundsInScreen(rect);
-                Logger.log(this, str + "：按无障碍卡片节点点 @" + rect.centerX() + "," + rect.centerY());
-                CoordBook.putPx(this, A_ENERGY_CHARGE, rect.centerX(), rect.centerY(), i, i2, "能源选择卡片");
-                markChainMode("充电", "文字识别");
-                beginAnchorCheck(A_ENERGY_CHARGE, 3, 3);
-                tap(rect.centerX(), rect.centerY());
-                return true;
-            }
-        }
-        requestEnergyPageOcr();
-        Logger.log(this, str + "：这一帧没认出「充电」卡片，原地等下一帧，不乱点");
-        this.nextDelay = 300L;
-        return false;
-    }
 
     private boolean tapMineTab(List<ScreenOcr.Word> list) {
         if (list == null) {
@@ -9265,34 +8730,6 @@ public class CheckinAccessibilityService extends AccessibilityService {
         });
     }
 
-    public void grabCoupons() {
-        final Handler handler = new Handler(Looper.getMainLooper());
-        if (this.paused) {
-            handler.postDelayed(() -> CheckinAccessibilityService.this.grabCoupons(), 600L);
-            return;
-        }
-        if (this.busy) {
-            Logger.log(this, "签到还在收尾，0.8 秒后重试抓券");
-            handler.postDelayed(() -> CheckinAccessibilityService.this.grabCoupons(), 800L);
-            return;
-        }
-        try {
-            Intent launchIntentForPackage = getPackageManager().getLaunchIntentForPackage(Config.targetPackage(this));
-            if (launchIntentForPackage != null) {
-                launchIntentForPackage.addFlags(268435456);
-                startActivity(launchIntentForPackage);
-            }
-            handler.postDelayed(new Runnable() {
-                @Override // java.lang.Runnable
-                public final void run() {
-                    (CheckinAccessibilityService.this).handleGrabCoupons9(handler);
-                }
-            }, 900L);
-        } catch (Throwable th) {
-            Logger.log(this, "抓券：拉起滴滴失败 " + th);
-            hideRunBar();
-        }
-    }
 
     public boolean isBusy() {
         return this.busy;
@@ -9600,7 +9037,7 @@ public class CheckinAccessibilityService extends AccessibilityService {
     private static final String A_SIGN_BTN = "sign_btn";
     private static final String[] TX_FUEL = {"加油/充电", "加油充电", "加油／充电"};
     /** 2.1.367：「充电就是快」只用于 OCR 文本识别（该页是 H5，控件树没有文字），不再走节点文字。 */
-    private static final String[] TX_CHARGE = {"充电就是快"};
+    private static final String[] TX_CHARGE = {"充电"};
     private static final String[] TX_MINE = {"我的"};
     private static final String[] TX_MEMBER = {"会员中心"};
     private static final String[] TX_SIGN = {"签到", "立即签到", "去签到"};
