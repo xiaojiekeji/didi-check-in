@@ -1998,9 +1998,11 @@ public class CheckinAccessibilityService extends AccessibilityService {
             // 学下来的坐标下一轮就点进「充电余额」钱包页。这里只加「页面到位」这一道闸门：
             // 本帧认到「充电订单/充电余额/收藏」+ 底栏「我的」才学、才点；没有就等下一帧，不猜、不点别处。
             boolean myPageReady = looksLikeMyPage(list);
-            if (px == null && !myPageReady) {
+            // 2.1.435（用户口径·方案A）：配置里已经有坐标也不许无条件点 —— 先认这一页确实是渲染好的「我的」页。
+            // 01-02 21:15 那轮：返回后 647ms 就按配置坐标点了，那一下直接点在爱车卡上。
+            if (!myPageReady) {
                 Logger.log(this, "「我的」页这一帧还没渲染好（认不到充电订单/充电余额/底栏我的），"
-                        + "先不学也不点「优惠券」坐标，等下一帧");
+                        + "这一帧不学也不点「优惠券」坐标，等下一帧");
                 this.nextDelay = 200L;
                 return;
             }
@@ -2059,6 +2061,32 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 Logger.log(this, "还没进到「我的」页/没有「优惠券」节点（配置里也没有），这一帧不点");
                 this.nextDelay = 220L;
                 return;
+            }
+            // 2.1.435（用户口径·方案A）：券卡坐标自愈。
+            // 依据（01-02 21:15 真机实测）：coupon_entry 是在「我的」页还没有爱车卡时学的 @554,666，
+            // 后来滴滴在头像下面插了一张爱车卡（鄂A·AE0990 / 2021款 零跑 零跑C11 尊享版，
+            // 可点容器 [34,475][1044,716]），整行往下推了约 228px，「优惠券」卡实际落在 y≈894，
+            // 旧坐标正好点进爱车卡 → 弹出「您将授权…使用您车牌号，用于车辆认证」浮层 → 券列表永远打不开。
+            // 这里点之前只加一道核对：配置点必须与这一帧「优惠券」三个字同一行、且不落在爱车/车牌卡上；
+            // 核对不过就按本帧文字中心重学一次、覆盖配置（只在这一步自愈，其余坐标仍然只学一次、之后只读）。
+            if (px != null) {
+                String why = (wText == null) ? null : couponCoordProblem(scr, px[0], px[1], wText);
+                if (wText != null && why != null) {
+                    Logger.log(this, "「优惠券」配置坐标 @" + px[0] + "," + px[1] + " 已对不上券卡（" + why
+                            + "），按本帧「优惠券」文字中心重学 @" + wText.centerX() + "," + wText.centerY()
+                            + " 并覆盖 coupon_entry");
+                    CoordBook.putPx(this, A_COUPON_ENTRY, wText.centerX(), wText.centerY(), scr[0], scr[1], "优惠券");
+                    px = new int[]{wText.centerX(), wText.centerY()};
+                } else if (wText == null) {
+                    // 这一帧 OCR 没读出「优惠券」三个字：只信控件树的证明 —— 命中容器里得有「券」字样，否则不点。
+                    String lab0 = clickableLabelAt(px[0], px[1]);
+                    if (lab0 == null || !lab0.contains("券")) {
+                        Logger.log(this, "这一帧没认出「优惠券」三个字、控件树也证不了 @" + px[0] + "," + px[1]
+                                + " 落在券卡里，这一下不点，等下一帧");
+                        this.nextDelay = 200L;
+                        return;
+                    }
+                }
             }
             if (px == null) {
                 CoordBook.putPx(this, A_COUPON_ENTRY, w.centerX(), w.centerY(), scr[0], scr[1], "优惠券");
@@ -6820,6 +6848,77 @@ public class CheckinAccessibilityService extends AccessibilityService {
                 }
             }
             return best;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 2.1.435（用户口径·方案A）：配置坐标「优惠券」点下去之前先核对这一帧到底是不是券卡。
+     * 返回 null 表示核对通过；返回字符串是核对不过的原因（写日志用）。
+     * 两道判据：①配置点必须与这一帧 OCR 认出的「优惠券」三个字同一行、横向也在券卡范围内；
+     * ②这一点命中的可点容器里不能出现爱车/车牌/车辆认证这类字样（旧坐标会落到爱车卡上）。
+     */
+    private String couponCoordProblem(int[] scr, int x, int y, ScreenOcr.Word wText) {
+        if (wText == null) {
+            return "本帧没认出「优惠券」三个字";
+        }
+        int rowTol = Math.max(72, Math.round(scr[1] * 0.030f));
+        if (Math.abs(y - wText.centerY()) > rowTol) {
+            return "y=" + y + " 与「优惠券」文字行 y=" + wText.centerY() + " 相差 " + Math.abs(y - wText.centerY()) + "px";
+        }
+        int colTol = Math.max(170, Math.round(scr[0] * 0.30f));
+        if (Math.abs(x - wText.centerX()) > colTol) {
+            return "x=" + x + " 离券卡 x=" + wText.centerX() + " 太远";
+        }
+        String lab = clickableLabelAt(x, y);
+        if (lab != null) {
+            String[] bad = {"鄂", "车牌", "车辆", "车型", "爱车", "认证", "尊享版", "档案", "切换加油", "充电余额"};
+            for (String b : bad) {
+                if (lab.contains(b)) {
+                    return "这一点命中的是「" + (lab.length() > 24 ? lab.substring(0, 24) + "…" : lab) + "」，不是券卡";
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 2.1.435：这个坐标命中的可点容器（取面积最小的那个）自己 + 整棵子树里的文字拼一串，只查不点。
+     * 取不到可点容器就返回 null（表示控件树没给出结论）。
+     */
+    private String clickableLabelAt(int x, int y) {
+        try {
+            android.view.accessibility.AccessibilityNodeInfo best = findClickableNodeAt(x, y);
+            if (best == null) {
+                return null;
+            }
+            StringBuilder sb = new StringBuilder();
+            java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+            q.add(best);
+            int guard = 0;
+            while (!q.isEmpty() && guard++ < 200) {
+                android.view.accessibility.AccessibilityNodeInfo n = q.poll();
+                if (n == null) {
+                    continue;
+                }
+                CharSequence t = n.getText();
+                if (t != null && t.length() > 0) {
+                    sb.append(t).append('|');
+                }
+                CharSequence cd = n.getContentDescription();
+                if (cd != null && cd.length() > 0) {
+                    sb.append(cd).append('|');
+                }
+                int count = n.getChildCount();
+                for (int k = 0; k < count; k++) {
+                    android.view.accessibility.AccessibilityNodeInfo c = n.getChild(k);
+                    if (c != null) {
+                        q.add(c);
+                    }
+                }
+            }
+            return sb.toString();
         } catch (Throwable t) {
             return null;
         }
